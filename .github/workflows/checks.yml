@@ -1,0 +1,39 @@
+name: CYOM checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TEST_DATABASE_URL: postgresql://cyom:local@127.0.0.1:5432/cyom
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: docker compose up -d --wait
+      - run: |
+          pip install -r backend/requirements.txt ruff==0.17.8
+          npm ci --prefix backend
+          npm ci --prefix apps/web
+      - name: PostgreSQL, vector and queue integration
+        working-directory: backend
+        run: |
+          python -m cyom.migrate
+          python -m cyom.integration
+      - run: ruff check backend && ruff format --check backend
+      - run: cd backend && python -m pytest -q
+      - working-directory: apps/web
+        run: |
+          npx prettier --check app
+          npx eslint app
+          npm run typecheck
+          npm run build
+      - if: always()
+        run: docker compose down

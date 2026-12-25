@@ -1,12 +1,13 @@
 """Owner-scoped, append-only revisions referencing immutable extracted questions."""
+
 import json
 from uuid import UUID
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .storage import cipher
 from . import bank
+from .storage import cipher
 
 
 class Part(BaseModel):
@@ -48,7 +49,7 @@ def decode(key, encrypted, prefix):
     raw = key.decrypt(bytes(encrypted))
     if not raw.startswith(prefix):
         raise HTTPException(503, "Question unavailable.")
-    return json.loads(raw[len(prefix):])
+    return json.loads(raw[len(prefix) :])
 
 
 def present(key, doc, row):
@@ -62,8 +63,15 @@ def present(key, doc, row):
         latest = decode(key, row["edited"], prefix)
     if not latest.get("tags"):
         latest["tags"] = bank.defaults({**original, **latest})
-    return {**original, **latest, "ordinal": ordinal, "revision": revision,
-            "source_id": row["source_id"], "original": original, "document_id": doc}
+    return {
+        **original,
+        **latest,
+        "ordinal": ordinal,
+        "revision": revision,
+        "source_id": row["source_id"],
+        "original": original,
+        "document_id": doc,
+    }
 
 
 SELECT = """
@@ -85,8 +93,9 @@ def listing(db, doc: UUID, project):
 
 
 def save(db, doc: UUID, project, ordinal, review):
-    state = db.execute("SELECT reprocess_pages FROM documents WHERE id=%s AND project_id=%s FOR UPDATE",
-                       (doc, project)).fetchone()
+    state = db.execute(
+        "SELECT reprocess_pages FROM documents WHERE id=%s AND project_id=%s FOR UPDATE", (doc, project)
+    ).fetchone()
     if state and state["reprocess_pages"]:
         raise HTTPException(409, "Reprocessing in progress. Reopen the review when it finishes.")
     args = (project, doc, ordinal)
@@ -103,9 +112,11 @@ def save(db, doc: UUID, project, ordinal, review):
     revision = review.revision + 1
     prefix = b"review:" + identity(doc, ordinal) + revision.to_bytes(4, "big")
     encrypted = key.encrypt(prefix + review.model_dump_json(exclude={"revision"}).encode())
-    if not db.execute("""INSERT INTO question_reviews(document_id,ordinal,revision,ciphertext)
+    if not db.execute(
+        """INSERT INTO question_reviews(document_id,ordinal,revision,ciphertext)
                          VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
-                      (doc, ordinal, revision, encrypted)).rowcount:
+        (doc, ordinal, revision, encrypted),
+    ).rowcount:
         raise conflict
     return present(key, doc, dict(row, revision=revision, edited=encrypted))
 
@@ -113,5 +124,4 @@ def save(db, doc: UUID, project, ordinal, review):
 def question_bank(db, project):
     key = cipher()
     rows = db.execute(SELECT + " ORDER BY d.created_at,d.id,q.page_number,q.ordinal", (project,))
-    return bank.group(dict(present(key, row["document_id"], row), filename=row["filename"])
-                      for row in rows)
+    return bank.group(dict(present(key, row["document_id"], row), filename=row["filename"]) for row in rows)

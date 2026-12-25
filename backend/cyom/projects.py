@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 
-from .accounts import Workspace as ProjectName, connection, guard, owned
+from .accounts import Workspace as ProjectName
+from .accounts import connection, guard, owned
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/projects", dependencies=[Depends(guard)])
 

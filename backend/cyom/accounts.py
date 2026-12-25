@@ -1,6 +1,7 @@
 import hashlib
 import os
 import secrets
+from typing import Annotated
 from uuid import UUID
 
 import psycopg
@@ -9,7 +10,6 @@ from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from psycopg.rows import dict_row
 from pydantic import BaseModel, EmailStr, Field, StringConstraints
-from typing import Annotated
 
 from .config import DATABASE_URL
 
@@ -38,8 +38,9 @@ class Credentials(BaseModel):
 
 
 class Workspace(BaseModel):
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80,
-                                           pattern=r"^[^\x00-\x1f]+$")]
+    name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80, pattern=r"^[^\x00-\x1f]+$")
+    ]
 
 
 def connection():
@@ -67,7 +68,8 @@ def throttle(db, email):
     count = db.execute(
         """INSERT INTO auth_limits VALUES (%s, 1, now()+interval '10 minutes')
            ON CONFLICT (bucket) DO UPDATE SET attempts=auth_limits.attempts+1
-           RETURNING attempts""", (digest(email).hex(),)
+           RETURNING attempts""",
+        (digest(email).hex(),),
     ).fetchone()["attempts"]
     db.commit()  # Count failed attempts even when authentication rolls back.
     if count > 10:
@@ -76,12 +78,14 @@ def throttle(db, email):
 
 def issue(db, user, request, response):
     token = secrets.token_urlsafe(32)
-    db.execute("DELETE FROM sessions WHERE expires_at <= now() OR digest=%s",
-               (digest(request.cookies.get(cookie, "")),))
-    db.execute("INSERT INTO sessions VALUES (%s, %s, now()+interval '1 day')",
-               (digest(token), user["id"]))
-    response.set_cookie(cookie, token, max_age=lifetime, httponly=True,
-                        secure=secure, samesite="lax", path="/")
+    db.execute(
+        "DELETE FROM sessions WHERE expires_at <= now() OR digest=%s",
+        (digest(request.cookies.get(cookie, "")),),
+    )
+    db.execute("INSERT INTO sessions VALUES (%s, %s, now()+interval '1 day')", (digest(token), user["id"]))
+    response.set_cookie(
+        cookie, token, max_age=lifetime, httponly=True, secure=secure, samesite="lax", path="/"
+    )
     return {"id": user["id"], "email": user["email"]}
 
 
@@ -91,7 +95,8 @@ def register(data: Credentials, request: Request, response: Response, db=Depends
     throttle(db, email)
     user = db.execute(
         """INSERT INTO students(email,password_hash) VALUES (%s,%s)
-           ON CONFLICT DO NOTHING RETURNING id,email""", (email, hasher.hash(data.password))
+           ON CONFLICT DO NOTHING RETURNING id,email""",
+        (email, hasher.hash(data.password)),
     ).fetchone()
     if not user:
         raise HTTPException(409, "Unable to register. Try signing in.")
@@ -128,13 +133,15 @@ def logout(request: Request, response: Response, db=Depends(connection)):
 
 @router.get("/workspaces")
 def listing(user=Depends(current), db=Depends(connection)):
-    return db.execute("SELECT id,name FROM workspaces WHERE owner_id=%s ORDER BY created_at,id",
-                      (user["id"],)).fetchall()
+    return db.execute(
+        "SELECT id,name FROM workspaces WHERE owner_id=%s ORDER BY created_at,id", (user["id"],)
+    ).fetchall()
 
 
 def owned(workspace_id: UUID, user=Depends(current), db=Depends(connection)):
-    row = db.execute("SELECT id,name FROM workspaces WHERE id=%s AND owner_id=%s",
-                     (workspace_id, user["id"])).fetchone()
+    row = db.execute(
+        "SELECT id,name FROM workspaces WHERE id=%s AND owner_id=%s", (workspace_id, user["id"])
+    ).fetchone()
     if not row:
         raise HTTPException(404, "Workspace not found.")
     return row
@@ -147,14 +154,17 @@ def detail(workspace=Depends(owned)):
 
 @router.post("/workspaces", status_code=201)
 def create(data: Workspace, user=Depends(current), db=Depends(connection)):
-    return db.execute("INSERT INTO workspaces(owner_id,name) VALUES (%s,%s) RETURNING id,name",
-                      (user["id"], data.name)).fetchone()
+    return db.execute(
+        "INSERT INTO workspaces(owner_id,name) VALUES (%s,%s) RETURNING id,name", (user["id"], data.name)
+    ).fetchone()
 
 
 @router.patch("/workspaces/{workspace_id}")
 def rename(workspace_id: UUID, data: Workspace, user=Depends(current), db=Depends(connection)):
-    row = db.execute("UPDATE workspaces SET name=%s WHERE id=%s AND owner_id=%s RETURNING id,name",
-                     (data.name, workspace_id, user["id"])).fetchone()
+    row = db.execute(
+        "UPDATE workspaces SET name=%s WHERE id=%s AND owner_id=%s RETURNING id,name",
+        (data.name, workspace_id, user["id"]),
+    ).fetchone()
     if not row:
         raise HTTPException(404, "Workspace not found.")
     return row

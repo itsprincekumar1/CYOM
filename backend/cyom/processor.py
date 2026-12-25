@@ -1,4 +1,5 @@
 """Run with python -m cyom.processor after migrating the database."""
+
 import json
 import logging
 import subprocess
@@ -9,8 +10,8 @@ import psycopg
 from psycopg.rows import dict_row
 
 from . import accounts
-from .storage import cipher
 from .reprocess import merge
+from .storage import cipher
 
 LOG = logging.getLogger(__name__)
 
@@ -35,8 +36,12 @@ def claim():
 
 
 def invoke(module, data, suffix, selected=()):
-    return subprocess.run([sys.executable, "-m", "cyom." + module, suffix, *map(str, selected)],
-                          input=data, capture_output=True, timeout=600 if module == 'extract' else 65)
+    return subprocess.run(
+        [sys.executable, "-m", "cyom." + module, suffix, *map(str, selected)],
+        input=data,
+        capture_output=True,
+        timeout=600 if module == "extract" else 65,
+    )
 
 
 def scan(data, suffix):
@@ -59,11 +64,17 @@ def process(job):
         clean = scan(data, suffix)
         with connect() as db:
             if not clean:
-                db.execute("""UPDATE documents SET status='quarantined',due_at=NULL,lease=NULL
-                              WHERE id=%s AND lease=%s""", match)
+                db.execute(
+                    """UPDATE documents SET status='quarantined',due_at=NULL,lease=NULL
+                              WHERE id=%s AND lease=%s""",
+                    match,
+                )
                 return
-            if not db.execute("""UPDATE documents SET scanned_at=now(),status='extracting'
-                                 WHERE id=%s AND lease=%s""", match).rowcount:
+            if not db.execute(
+                """UPDATE documents SET scanned_at=now(),status='extracting'
+                                 WHERE id=%s AND lease=%s""",
+                match,
+            ).rowcount:
                 return
 
     selected = job["reprocess_pages"]
@@ -72,27 +83,47 @@ def process(job):
     payload = json.loads(result.stdout)
     pages = payload["pages"]
     with connect() as db:
-        if not db.execute("SELECT id FROM documents WHERE id=%s AND lease=%s FOR UPDATE",
-                          match).fetchone():
+        if not db.execute("SELECT id FROM documents WHERE id=%s AND lease=%s FOR UPDATE", match).fetchone():
             return
-        last = (merge(db, doc, selected, pages, key, job["last_ordinal"])
-                if selected else len(payload["questions"]))
+        last = (
+            merge(db, doc, selected, pages, key, job["last_ordinal"])
+            if selected
+            else len(payload["questions"])
+        )
         status = "needs_ocr" if not all(p["text"] for p in pages) else "ready"
-        db.execute("""UPDATE documents SET status=%s,due_at=NULL,lease=NULL,
+        db.execute(
+            """UPDATE documents SET status=%s,due_at=NULL,lease=NULL,
                       last_ordinal=%s,reprocess_pages=NULL,reprocess_failed=false
-                      WHERE id=%s AND lease=%s""", (status, last, *match))
+                      WHERE id=%s AND lease=%s""",
+            (status, last, *match),
+        )
         if selected:
             return
         with db.cursor() as cur:
-            cur.executemany("INSERT INTO document_pages VALUES (%s,%s,%s,%s)", [
-                (doc, i, key.encrypt(doc.bytes + i.to_bytes(4, "big") + page["text"].encode()),
-                 page["confidence"]) for i, page in enumerate(pages, 1)
-            ])
-            cur.executemany("INSERT INTO extracted_questions(document_id,page_number,ordinal,ciphertext) VALUES (%s,%s,%s,%s)", [
-                (doc, q["page"], i, key.encrypt(b"question:" + doc.bytes + i.to_bytes(4, "big")
-                                              + json.dumps(q).encode()))
-                for i, q in enumerate(payload["questions"], 1)
-            ])
+            cur.executemany(
+                "INSERT INTO document_pages VALUES (%s,%s,%s,%s)",
+                [
+                    (
+                        doc,
+                        i,
+                        key.encrypt(doc.bytes + i.to_bytes(4, "big") + page["text"].encode()),
+                        page["confidence"],
+                    )
+                    for i, page in enumerate(pages, 1)
+                ],
+            )
+            cur.executemany(
+                "INSERT INTO extracted_questions(document_id,page_number,ordinal,ciphertext) VALUES (%s,%s,%s,%s)",
+                [
+                    (
+                        doc,
+                        q["page"],
+                        i,
+                        key.encrypt(b"question:" + doc.bytes + i.to_bytes(4, "big") + json.dumps(q).encode()),
+                    )
+                    for i, q in enumerate(payload["questions"], 1)
+                ],
+            )
 
 
 def run_once():
@@ -104,7 +135,8 @@ def run_once():
     except Exception as error:
         LOG.warning("Document %s failed: %s", job["id"], type(error).__name__)
         with connect() as db:
-            db.execute("""
+            db.execute(
+                """
                 UPDATE documents SET lease=NULL,
                     status=CASE WHEN reprocess_pages IS NOT NULL THEN status
                                 WHEN attempts>=3 THEN 'failed' ELSE 'queued' END,
@@ -112,7 +144,9 @@ def run_once():
                     reprocess_pages=CASE WHEN attempts<3 THEN reprocess_pages END,
                     due_at=CASE WHEN attempts<3 THEN now()+attempts*interval '10 seconds' END
                 WHERE id=%s AND lease=%s
-            """, (job["id"], job["lease"]))
+            """,
+                (job["id"], job["lease"]),
+            )
     return True
 
 

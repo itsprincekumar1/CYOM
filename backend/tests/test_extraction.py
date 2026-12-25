@@ -8,13 +8,19 @@ from cyom.questions import parse
 
 
 def test_numbered_paper():
-    questions = parse([{"text": """Section A
+    questions = parse(
+        [
+            {
+                "text": """Section A
 Q1. Which number is even? [2 marks]
 (A) 1 (B) 2
 2) Explain both parts.
 (a) First part
 (b) Second part
-Answer key: 1-B"""}])
+Answer key: 1-B"""
+            }
+        ]
+    )
     first, second = questions
     assert first["marks"] == 2 and first["answer"] == "B"
     assert first["options"][1]["text"] == "2"
@@ -32,12 +38,21 @@ def test_scanned_pdf_and_docx():
     image.save(pdf, format="PDF", resolution=150)
     image.save(png, format="PNG")
     with ZipFile(docx, "w") as z:
-        z.writestr("[Content_Types].xml", '<Types><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+        z.writestr(
+            "[Content_Types].xml",
+            '<Types><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+        )
         z.writestr("word/media/page.png", png.getvalue())
-        z.writestr("word/_rels/document.xml.rels", '<Relationships><Relationship Id="r1" Target="media/page.png"/></Relationships>')
-        z.writestr("word/document.xml", '''<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        z.writestr(
+            "word/_rels/document.xml.rels",
+            '<Relationships><Relationship Id="r1" Target="media/page.png"/></Relationships>',
+        )
+        z.writestr(
+            "word/document.xml",
+            """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
           xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:a="drawing">
-          <w:body><w:p><a:blip r:embed="r1"/></w:p></w:body></w:document>''')
+          <w:body><w:p><a:blip r:embed="r1"/></w:p></w:body></w:document>""",
+        )
     for buf, kind in [(pdf, "pdf"), (docx, "docx")]:
         result = extract(buf.getvalue(), kind)
         assert result["pages"][0]["confidence"] is not None

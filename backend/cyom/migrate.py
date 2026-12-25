@@ -12,9 +12,9 @@ def migrate():
         db.execute("""CREATE TABLE IF NOT EXISTS schema_migrations (
             script text PRIMARY KEY, applied_at timestamptz DEFAULT now())""")
         applied = [r[0] for r in db.execute("SELECT script FROM schema_migrations ORDER BY script")]
-        if applied != [script.name for script in scripts[:len(applied)]]:
+        if applied != [script.name for script in scripts[: len(applied)]]:
             raise RuntimeError("Unexpected migration history")
-        for script in scripts[len(applied):]:
+        for script in scripts[len(applied) :]:
             db.execute(script.read_text(encoding="utf-8"))
             db.execute("INSERT INTO schema_migrations(script) VALUES (%s)", (script.name,))
 

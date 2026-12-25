@@ -1,14 +1,14 @@
-from pydantic import BaseModel, Field, StrictInt
-from . import reviews
 from hashlib import sha256
 from urllib.parse import quote, unquote
 from uuid import UUID, uuid4
 
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field, StrictInt
 
+from . import reviews
 from .accounts import connection, current, guard, owned
-from .storage import MAX_BYTES, cipher, check_header
+from .storage import MAX_BYTES, check_header, cipher
 
 router = APIRouter(
     prefix="/workspaces/{workspace_id}/projects/{project_id}/documents",
@@ -17,8 +17,9 @@ router = APIRouter(
 
 
 def project(project_id: UUID, space=Depends(owned), db=Depends(connection)):
-    if not db.execute("SELECT id FROM projects WHERE id=%s AND workspace_id=%s",
-                      (project_id, space["id"])).fetchone():
+    if not db.execute(
+        "SELECT id FROM projects WHERE id=%s AND workspace_id=%s", (project_id, space["id"])
+    ).fetchone():
         raise HTTPException(404, "Project not found.")
     return project_id
 
@@ -36,13 +37,19 @@ async def upload_body(request: Request, authorized=Depends(project)):
 def listing(pid=Depends(project), db=Depends(connection)):
     return db.execute(
         """SELECT id,filename,size_bytes,created_at,status,reprocess_pages,reprocess_failed FROM documents
-           WHERE project_id=%s ORDER BY created_at DESC""", (pid,)
+           WHERE project_id=%s ORDER BY created_at DESC""",
+        (pid,),
     ).fetchall()
 
 
 @router.post("", status_code=201)
-def upload(request: Request, response: Response, data=Depends(upload_body),
-           pid=Depends(project), db=Depends(connection)):
+def upload(
+    request: Request,
+    response: Response,
+    data=Depends(upload_body),
+    pid=Depends(project),
+    db=Depends(connection),
+):
     filename = unquote(request.headers.get("x-filename", "")).strip()
     check_header(filename, data)
     checksum = sha256(data).digest()
@@ -52,13 +59,14 @@ def upload(request: Request, response: Response, data=Depends(upload_body),
         """INSERT INTO documents(id,project_id,filename,size_bytes,checksum,ciphertext)
            VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (project_id,checksum) DO NOTHING
            RETURNING id,filename,size_bytes,created_at,status,reprocess_pages,reprocess_failed""",
-        (doc_id, pid, filename, len(data), checksum, encrypted)
+        (doc_id, pid, filename, len(data), checksum, encrypted),
     ).fetchone()
     if not record:
         response.status_code = 200
         record = db.execute(
             """SELECT id,filename,size_bytes,created_at,status,reprocess_pages,reprocess_failed FROM documents
-               WHERE project_id=%s AND checksum=%s""", (pid, checksum)
+               WHERE project_id=%s AND checksum=%s""",
+            (pid, checksum),
         ).fetchone()
     return record
 
@@ -69,15 +77,18 @@ def grant(uid, pid, doc_id):
 
 @router.post("/{doc_id}/ticket")
 def ticket(doc_id: UUID, pid=Depends(project), user=Depends(current), db=Depends(connection)):
-    if not db.execute("SELECT id FROM documents WHERE id=%s AND project_id=%s AND status IN ('ready','needs_ocr')",
-                      (doc_id, pid)).fetchone():
+    if not db.execute(
+        "SELECT id FROM documents WHERE id=%s AND project_id=%s AND status IN ('ready','needs_ocr')",
+        (doc_id, pid),
+    ).fetchone():
         raise HTTPException(404, "Document not found.")
     return {"ticket": cipher().encrypt(grant(user["id"], pid, doc_id)).decode()}
 
 
 @router.post("/{doc_id}/download")
-def download(doc_id: UUID, request: Request, pid=Depends(project),
-             user=Depends(current), db=Depends(connection)):
+def download(
+    doc_id: UUID, request: Request, pid=Depends(project), user=Depends(current), db=Depends(connection)
+):
     key = cipher()
     try:
         token = key.decrypt(request.headers.get("x-ticket", "").encode(), ttl=60)
@@ -85,8 +96,10 @@ def download(doc_id: UUID, request: Request, pid=Depends(project),
             raise InvalidToken
     except InvalidToken:
         raise HTTPException(403, "Download expired. Try again.") from None
-    row = db.execute("SELECT filename,ciphertext FROM documents WHERE id=%s AND project_id=%s AND status IN ('ready','needs_ocr')",
-                     (doc_id, pid)).fetchone()
+    row = db.execute(
+        "SELECT filename,ciphertext FROM documents WHERE id=%s AND project_id=%s AND status IN ('ready','needs_ocr')",
+        (doc_id, pid),
+    ).fetchone()
     if not row:
         raise HTTPException(404, "Document not found.")
     try:
@@ -95,28 +108,37 @@ def download(doc_id: UUID, request: Request, pid=Depends(project),
             raise InvalidToken
     except InvalidToken:
         raise HTTPException(503, "Document unavailable.") from None
-    return Response(raw[16:], media_type="application/octet-stream", headers={
-        "Content-Disposition": "attachment; filename*=UTF-8''" + quote(row["filename"]),
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-    })
+    return Response(
+        raw[16:],
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": "attachment; filename*=UTF-8''" + quote(row["filename"]),
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.post("/{doc_id}/retry")
 def retry(doc_id: UUID, pid=Depends(project), db=Depends(connection)):
-    if not db.execute("""UPDATE documents SET attempts=0, status='queued', due_at=now()
+    if not db.execute(
+        """UPDATE documents SET attempts=0, status='queued', due_at=now()
                          WHERE id=%s AND project_id=%s AND status='failed'""",
-                      (doc_id, pid)).rowcount:
+        (doc_id, pid),
+    ).rowcount:
         raise HTTPException(409, "Only failed documents can be retried.")
     return {"status": "queued"}
 
 
 @router.get("/{doc_id}/pages")
 def pages(doc_id: UUID, pid=Depends(project), db=Depends(connection)):
-    rows = db.execute("""SELECT p.number,p.ciphertext,p.ocr_confidence FROM document_pages p
+    rows = db.execute(
+        """SELECT p.number,p.ciphertext,p.ocr_confidence FROM document_pages p
                          JOIN documents d ON d.id=p.document_id
                          WHERE d.id=%s AND d.project_id=%s AND d.status IN ('ready','needs_ocr')
-                         ORDER BY p.number""", (doc_id, pid)).fetchall()
+                         ORDER BY p.number""",
+        (doc_id, pid),
+    ).fetchall()
     if not rows:
         raise HTTPException(404, "Text unavailable.")
     key = cipher()
@@ -125,21 +147,27 @@ def pages(doc_id: UUID, pid=Depends(project), db=Depends(connection)):
         raw = key.decrypt(bytes(row["ciphertext"]))
         if raw[:20] != doc_id.bytes + row["number"].to_bytes(4, "big"):
             raise HTTPException(503, "Text unavailable.")
-        result.append({"number": row["number"], "text": raw[20:].decode(), "confidence": row["ocr_confidence"]})
+        result.append(
+            {"number": row["number"], "text": raw[20:].decode(), "confidence": row["ocr_confidence"]}
+        )
     return result
 
 
 @router.get("/{doc_id}/questions")
 def questions(doc_id: UUID, pid=Depends(project), db=Depends(connection)):
-    if not db.execute("""SELECT id FROM documents WHERE id=%s AND project_id=%s
-                         AND status IN ('ready','needs_ocr')""", (doc_id, pid)).fetchone():
+    if not db.execute(
+        """SELECT id FROM documents WHERE id=%s AND project_id=%s
+                         AND status IN ('ready','needs_ocr')""",
+        (doc_id, pid),
+    ).fetchone():
         raise HTTPException(404, "Questions unavailable.")
     return reviews.listing(db, doc_id, pid)
 
 
 @router.put("/{doc_id}/questions/{ordinal}")
-def update_question(doc_id: UUID, ordinal: int, review: reviews.Review,
-                    pid=Depends(project), db=Depends(connection)):
+def update_question(
+    doc_id: UUID, ordinal: int, review: reviews.Review, pid=Depends(project), db=Depends(connection)
+):
     return reviews.save(db, doc_id, pid, ordinal, review)
 
 
@@ -149,29 +177,38 @@ class Selection(BaseModel):
 
 @router.post("/{doc_id}/reprocess", status_code=202)
 def reprocess(doc_id: UUID, selection: Selection, pid=Depends(project), db=Depends(connection)):
-    row = db.execute("""SELECT status,reprocess_pages FROM documents
-                        WHERE id=%s AND project_id=%s FOR UPDATE""", (doc_id, pid)).fetchone()
+    row = db.execute(
+        """SELECT status,reprocess_pages FROM documents
+                        WHERE id=%s AND project_id=%s FOR UPDATE""",
+        (doc_id, pid),
+    ).fetchone()
     if not row:
         raise HTTPException(404, "Document unavailable.")
     if row["status"] not in ("ready", "needs_ocr") or row["reprocess_pages"]:
         raise HTTPException(409, "Document unavailable for reprocessing.")
     numbers = sorted(set(selection.pages))
-    available = {r["number"] for r in db.execute(
-        "SELECT number FROM document_pages WHERE document_id=%s", (doc_id,))}
+    available = {
+        r["number"] for r in db.execute("SELECT number FROM document_pages WHERE document_id=%s", (doc_id,))
+    }
     if not available.issuperset(numbers):
         raise HTTPException(422, "Select existing pages or sections.")
-    db.execute("""UPDATE documents SET reprocess_pages=%s, reprocess_failed=false,
-                  attempts=0,due_at=now() WHERE id=%s""", (numbers, doc_id))
+    db.execute(
+        """UPDATE documents SET reprocess_pages=%s, reprocess_failed=false,
+                  attempts=0,due_at=now() WHERE id=%s""",
+        (numbers, doc_id),
+    )
     return {"pages": numbers}
 
 
 @router.get("/{doc_id}/sources/{source_id}")
 def review_source(doc_id: UUID, source_id: UUID, pid=Depends(project), db=Depends(connection)):
-    row = db.execute("""SELECT s.page_number,s.ciphertext,s.ocr_confidence FROM review_sources s
+    row = db.execute(
+        """SELECT s.page_number,s.ciphertext,s.ocr_confidence FROM review_sources s
                          JOIN documents d ON s.document_id=d.id
                          WHERE s.id=%s AND d.id=%s AND d.project_id=%s
                          AND d.status IN ('ready','needs_ocr')""",
-                     (source_id, doc_id, pid)).fetchone()
+        (source_id, doc_id, pid),
+    ).fetchone()
     if not row:
         raise HTTPException(404, "Source unavailable.")
     raw = cipher().decrypt(bytes(row["ciphertext"]))

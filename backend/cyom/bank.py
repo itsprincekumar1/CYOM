@@ -1,4 +1,5 @@
 """Build an owner-scoped bank from the latest encrypted revisions."""
+
 import unicodedata
 from typing import Literal
 
@@ -10,8 +11,17 @@ class Tags(BaseModel):
     subject: str = Field(default="", max_length=100)
     topic: str = Field(default="", max_length=120)
     chapter: str = Field(default="", max_length=120)
-    format: Literal["", "MCQ", "Multiple select", "Numerical", "Short answer",
-                    "Long answer", "True/false", "Multipart", "Other"] = ""
+    format: Literal[
+        "",
+        "MCQ",
+        "Multiple select",
+        "Numerical",
+        "Short answer",
+        "Long answer",
+        "True/false",
+        "Multipart",
+        "Other",
+    ] = ""
     difficulty: Literal["", "Easy", "Medium", "Hard"] = ""
 
 
@@ -38,10 +48,27 @@ def group(questions):
     groups = {}
     for q in questions:
         entry = groups.setdefault(signature(q), [])
-        entry.append({k: q[k] for k in (
-            "filename", "document_id", "ordinal", "number", "page", "line", "revision",
-            "confirmed", "tags", "answer", "marks", "options", "subparts", "text",
-        )})
+        entry.append(
+            {
+                k: q[k]
+                for k in (
+                    "filename",
+                    "document_id",
+                    "ordinal",
+                    "number",
+                    "page",
+                    "line",
+                    "revision",
+                    "confirmed",
+                    "tags",
+                    "answer",
+                    "marks",
+                    "options",
+                    "subparts",
+                    "text",
+                )
+            }
+        )
     for copies in groups.values():
         copies.sort(key=lambda q: (not q["confirmed"], not q["revision"]))
     return list(groups.values())

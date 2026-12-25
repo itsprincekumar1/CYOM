@@ -15,8 +15,13 @@ def recognize(image):
     image.thumbnail((2400, 3000))
     png = BytesIO()
     ImageOps.autocontrast(image.convert("L")).save(png, "PNG")
-    result = subprocess.run(["node", str(Path(__file__).with_name("ocr.cjs"))],
-                            input=png.getvalue(), capture_output=True, check=True, timeout=40)
+    result = subprocess.run(
+        ["node", str(Path(__file__).with_name("ocr.cjs"))],
+        input=png.getvalue(),
+        capture_output=True,
+        check=True,
+        timeout=40,
+    )
     record = json.loads(result.stdout)
     return record["text"], record["confidence"]
 
@@ -71,7 +76,9 @@ def docx_pages(data, selected=None):
                 parts.append("\n")
             elif el.tag.endswith("}blip") and (not selected or number in selected):
                 name = links.get(el.get(rel + "embed"), "")
-                if name.startswith("word/media/") and name.lower().endswith((".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp")):
+                if name.startswith("word/media/") and name.lower().endswith(
+                    (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp")
+                ):
                     with Image.open(BytesIO(archive.read(name))) as image:
                         if image.width * image.height > 30_000_000:
                             raise ValueError("Image too large")

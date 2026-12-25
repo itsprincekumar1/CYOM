@@ -37,8 +37,9 @@ def valid_docx(data):
             return False
         types = fromstring(archive.read("[Content_Types].xml"))
         expected = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
-        if not any(t.get("PartName") == "/word/document.xml" and t.get("ContentType") == expected
-                   for t in types):
+        if not any(
+            t.get("PartName") == "/word/document.xml" and t.get("ContentType") == expected for t in types
+        ):
             return False
         root = fromstring(archive.read("word/document.xml"))
         ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -46,11 +47,12 @@ def valid_docx(data):
 
 
 def check_header(filename, data):
-    if (not filename or len(filename) > 180 or any(
-            c in "/\\:" or ord(c) < 32 for c in filename)):
+    if not filename or len(filename) > 180 or any(c in "/\\:" or ord(c) < 32 for c in filename):
         raise HTTPException(400, "Choose a valid filename of at most 180 characters.")
-    if not ((filename.lower().endswith(".pdf") and data.startswith(b"%PDF-")) or
-            (filename.lower().endswith(".docx") and data.startswith(b"PK"))):
+    if not (
+        (filename.lower().endswith(".pdf") and data.startswith(b"%PDF-"))
+        or (filename.lower().endswith(".docx") and data.startswith(b"PK"))
+    ):
         raise HTTPException(415, "Choose a PDF or DOCX file.")
 
 

@@ -4,10 +4,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from redis import Redis, RedisError
 
-from .documents import router as documents_router
-from .projects import router as projects_router
 from .accounts import router
 from .config import DATABASE_URL, REDIS_URL
+from .documents import router as documents_router
+from .projects import router as projects_router
 
 app = FastAPI(title="CYOM", version="0.1.0")
 

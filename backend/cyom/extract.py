@@ -1,7 +1,9 @@
 """Parse scanned originals in a time-bounded subprocess."""
+
 import json
 import sys
 import unicodedata
+
 from .ocr import docx_pages, pdf_pages
 from .questions import parse
 from .storage import validate

@@ -27,7 +27,9 @@ def database(monkeypatch, request):
 
                 with psycopg.connect(isolated) as old:
                     old.execute(Path(accounts.__file__).with_name("001_accounts.sql").read_text())
-                    old.execute("INSERT INTO students(email,password_hash) VALUES ('seed@example.org','fixture')")
+                    old.execute(
+                        "INSERT INTO students(email,password_hash) VALUES ('seed@example.org','fixture')"
+                    )
             migrate()
             migrate()
             yield
@@ -36,8 +38,7 @@ def database(monkeypatch, request):
 
 
 def client():
-    return TestClient(app, base_url=accounts.origin,
-                      headers={"Origin": accounts.origin, "X-CYOM": "1"})
+    return TestClient(app, base_url=accounts.origin, headers={"Origin": accounts.origin, "X-CYOM": "1"})
 
 
 def test_account_lifecycle(database):
@@ -63,7 +64,9 @@ def test_account_lifecycle(database):
 def test_owner_scope(database):
     a, b = client(), client()
     for c, email in [(a, "a@example.org"), (b, "b@example.org")]:
-        assert c.post("/auth/register", json={"email": email, "password": "a test passphrase only"}).is_success
+        assert c.post(
+            "/auth/register", json={"email": email, "password": "a test passphrase only"}
+        ).is_success
     root = "/workspaces"
     first = a.get(root).json()[0]
     assert a.delete(root + "/" + first["id"]).status_code == 409
@@ -72,7 +75,9 @@ def test_owner_scope(database):
     assert a.post(root, json=data).status_code == 409
     assert a.post(root, json={"name": "   "}).status_code == 422
     assert len(b.get(root).json()) == 1
-    assert b.get(path).status_code == b.patch(path, json=data).status_code == b.delete(path).status_code == 404
+    assert (
+        b.get(path).status_code == b.patch(path, json=data).status_code == b.delete(path).status_code == 404
+    )
     assert a.patch(path, json={"name": "Math"}).json()["name"] == "Math"
     assert a.get(path).json()["name"] == "Math"
     assert a.delete(path).is_success
@@ -115,7 +120,8 @@ def test_upgrade_preserves_existing_student(database):
         assert db.execute("SELECT email FROM students").fetchone() == ("seed@example.org",)
         assert db.execute("SELECT count(*) FROM projects").fetchone() == (0,)
         assert db.execute("SELECT script FROM schema_migrations ORDER BY script").fetchall()[:2] == [
-            ("001_accounts.sql",), ("002_projects.sql",)
+            ("001_accounts.sql",),
+            ("002_projects.sql",),
         ]
 
 
@@ -126,8 +132,8 @@ def test_documents(database, monkeypatch):
     from cryptography.fernet import Fernet
     from pypdf import PdfWriter
 
-
     from cyom import processor
+
     monkeypatch.setattr(processor, "scan", lambda *_: True)
     key = Fernet.generate_key()
     monkeypatch.setenv("CYOM_STORAGE_KEY", key.decode())
@@ -144,8 +150,14 @@ def test_documents(database, monkeypatch):
     writer.write(pdf)
     word = BytesIO()
     with ZipFile(word, "w") as archive:
-        archive.writestr("[Content_Types].xml", '<Types><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
-        archive.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>1. Physics</w:t></w:r></w:p></w:body></w:document>')
+        archive.writestr(
+            "[Content_Types].xml",
+            '<Types><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+        )
+        archive.writestr(
+            "word/document.xml",
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>1. Physics</w:t></w:r></w:p></w:body></w:document>',
+        )
 
     assert client().get(path).status_code == 401
     assert b.get(path).status_code == 404
@@ -167,10 +179,17 @@ def test_documents(database, monkeypatch):
             original = questions[0]
             assert original["text"] == "Physics"
             url = doc + "/questions/1"
-            draft = dict(revision=0, confirmed=False, number="4", section="Science",
-                         text="What is speed?", marks=2, answer="A", subparts=[],
-                         options=[dict(label="A", text="Distance / time"),
-                                  dict(label="B", text="Time / distance")])
+            draft = dict(
+                revision=0,
+                confirmed=False,
+                number="4",
+                section="Science",
+                text="What is speed?",
+                marks=2,
+                answer="A",
+                subparts=[],
+                options=[dict(label="A", text="Distance / time"), dict(label="B", text="Time / distance")],
+            )
             assert b.put(url, json=draft).status_code == 404
             assert a.put(url, json=dict(draft, page=5)).status_code == 422
             assert a.put(url, json=dict(draft, line=1)).status_code == 422
@@ -204,8 +223,9 @@ def test_documents(database, monkeypatch):
         download = a.post(doc + "/download", headers=headers)
         assert download.content == data and "no-store" in download.headers["cache-control"]
         with psycopg.connect(accounts.DATABASE_URL) as db:
-            stored = db.execute("SELECT ciphertext FROM documents WHERE id=%s",
-                                (result.json()["id"],)).fetchone()[0]
+            stored = db.execute(
+                "SELECT ciphertext FROM documents WHERE id=%s", (result.json()["id"],)
+            ).fetchone()[0]
             assert data not in bytes(stored)
     assert len(a.get(path).json()) == 2
     for name in ["fake.pdf", "fake.docx", "test.exe"]:
@@ -216,6 +236,7 @@ def test_documents(database, monkeypatch):
 
 def test_scan_failure_retry_and_quarantine(database, monkeypatch):
     from cryptography.fernet import Fernet
+
     from cyom import processor
 
     monkeypatch.setenv("CYOM_STORAGE_KEY", Fernet.generate_key().decode())
@@ -249,7 +270,9 @@ def test_scan_failure_retry_and_quarantine(database, monkeypatch):
 def test_selective_reprocessing(database, monkeypatch):
     import json
     from subprocess import CompletedProcess
+
     from cryptography.fernet import Fernet
+
     from cyom import processor
     from cyom.questions import parse
 
@@ -268,8 +291,10 @@ def test_selective_reprocessing(database, monkeypatch):
         if selected:
             assert selected == [1]
             text = "3. Third corrected\n1. First changed\n4. New"
-        pages = [{"text": text, "confidence": 80},
-                 {"text": "5. Unchanged" if not selected else "", "confidence": None}]
+        pages = [
+            {"text": text, "confidence": 80},
+            {"text": "5. Unchanged" if not selected else "", "confidence": None},
+        ]
         return CompletedProcess([], 0, json.dumps({"pages": pages, "questions": parse(pages)}))
 
     monkeypatch.setattr(processor, "invoke", simulate)
@@ -277,8 +302,17 @@ def test_selective_reprocessing(database, monkeypatch):
     url = doc + "/questions"
     original = a.get(doc + "/pages").json()
     for i in (1, 2):
-        draft = dict(revision=0, confirmed=i == 1, number=str(i), section="Math",
-                     text=f"Saved {i}", marks=3, answer=None, subparts=[], options=[])
+        draft = dict(
+            revision=0,
+            confirmed=i == 1,
+            number=str(i),
+            section="Math",
+            text=f"Saved {i}",
+            marks=3,
+            answer=None,
+            subparts=[],
+            options=[],
+        )
         assert a.put(f"{url}/{i}", json=draft).is_success
     before = a.get(url).json()
     rerun = doc + "/reprocess"
@@ -302,8 +336,10 @@ def test_selective_reprocessing(database, monkeypatch):
     assert a.put(url + "/3", json=draft).status_code == 404
     assert any(q["text"] == "Third corrected" for q in after)
     assert a.post(rerun, json={"pages": [1]}).is_success
+
     def fail(*args):
         raise RuntimeError()
+
     monkeypatch.setattr(processor, "invoke", fail)
     with psycopg.connect(accounts.DATABASE_URL) as db:
         db.execute("UPDATE documents SET attempts=2")
@@ -315,7 +351,9 @@ def test_selective_reprocessing(database, monkeypatch):
 def test_question_bank(database, monkeypatch):
     import json
     from subprocess import CompletedProcess
+
     from cryptography.fernet import Fernet
+
     from cyom import processor
     from cyom.questions import parse
 
@@ -338,8 +376,9 @@ def test_question_bank(database, monkeypatch):
     path = project("Algebra")
     bank = path + "/question-bank"
     docs = []
-    for i, text in enumerate(["1. Find x\n(A) 2 (B) 3", "4. Find   x\n(A) 3 (B) 2",
-                              "1. Find x\n(A) 4 (B) 3"]):
+    for i, text in enumerate(
+        ["1. Find x\n(A) 2 (B) 3", "4. Find   x\n(A) 3 (B) 2", "1. Find x\n(A) 4 (B) 3"]
+    ):
         doc = a.post(path, headers={"X-Filename": f"{i}.pdf"}, content=b"%PDF-" + text.encode()).json()
         docs.append(path + "/" + doc["id"])
         assert processor.run_once()
@@ -350,7 +389,9 @@ def test_question_bank(database, monkeypatch):
     url = docs[1] + "/questions"
     q = a.get(url).json()[0]
     assert q["tags"]["format"] == "MCQ"
-    edit = {k: q[k] for k in ("revision", "number", "section", "options", "subparts", "marks", "text", "answer")}
+    edit = {
+        k: q[k] for k in ("revision", "number", "section", "options", "subparts", "marks", "text", "answer")
+    }
     tags = dict(subject="Math", chapter="Linear equations", topic="Solving", format="MCQ", difficulty="Easy")
     edit.update(confirmed=True, tags=tags)
     assert a.put(url + "/1", json=dict(edit, tags={"difficulty": "invalid"})).status_code == 422
@@ -369,6 +410,8 @@ def test_question_bank(database, monkeypatch):
 def test_signature_keeps_scientific_distinctions():
     from cyom.bank import signature
 
-    keys = {signature(dict(text=text, options=[], subparts=[]))
-            for text in ["1 m", "1 M", "1 mm", "2 m", "-1 m", "1 m²", "1 m2"]}
+    keys = {
+        signature(dict(text=text, options=[], subparts=[]))
+        for text in ["1 m", "1 M", "1 mm", "2 m", "-1 m", "1 m²", "1 m2"]
+    }
     assert len(keys) == 7
