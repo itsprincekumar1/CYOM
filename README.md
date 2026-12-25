@@ -2,7 +2,7 @@
 
 CYOM is a planned web app for students who want to turn past exam papers and study materials into timed practice tests. Students will be able to check extracted questions, build a mock exam, and trace each question back to the material they uploaded.
 
-**Project status — Initial scaffold.** The web preview, API checks, and worker diagnostic task are available for local development. Authentication, uploads, exams, and scoring are still planned.
+**Project status — Student accounts and workspaces.** Register, sign in, and organize private workspaces locally. Uploads, exams, and scoring are still planned.
 
 [Product and engineering plan](Create-Your-Own-Mock-Plan.md) · [AWS setup guide](AWS-Before-Development-Guide.md) · [Development roadmap](#development-roadmap)
 
@@ -27,6 +27,7 @@ python -m venv .venv
 .venv/Scripts/Activate.ps1
 # On macOS or Linux use: source .venv/bin/activate
 python -m pip install -r requirements.txt
+python -m cyom.migrate
 python -m uvicorn cyom.api:app --reload
 ```
 
@@ -50,11 +51,20 @@ npm ci
 npm run dev
 ```
 
-Visit [localhost:3000](http://localhost:3000). The preview checks API health on each page load. Set `API_URL` in the web server environment to override the default `http://127.0.0.1:8000`.
+Visit [localhost:3000](http://localhost:3000). Choose **Create an account** to start. Next.js proxies `/api/*` to FastAPI. Set `API_URL` before development or build to override `http://127.0.0.1:8000`.
+
+### Accounts and workspaces
+
+Run `python -m cyom.migrate` in the activated backend environment against the intended PostgreSQL database before first use, including for existing development volumes. The initial schema can be applied repeatedly.
+
+- Registration creates a student account and a private **My workspace**. Switch workspaces by selecting a name. Selection resets to the oldest workspace on reload. Deletion is permanent and each account must retain one workspace.
+- FastAPI exposes `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, and `POST /auth/logout`. Use `GET/POST /workspaces` and `GET/PATCH/DELETE /workspaces/{id}` for owner-only access. Mutations require the configured Origin and `X-CYOM: 1`.
+- Passwords use Argon2id and must contain 15–128 characters. PostgreSQL stores a digest of each session token. The HttpOnly cookie expires after 24 hours. Signing out revokes the current session. Registration and login share a ten-attempt limit per email per ten minutes, reset on successful login.
+- Set the backend variable `WEB_ORIGIN` to the exact browser origin (default `http://localhost:3000`). Use an HTTPS origin outside local development to enable Secure cookies. Keep database credentials outside Git. Email verification, account recovery, and deployment-level traffic controls remain future work.
 
 ### Checks
 
-- From `backend` with the virtual environment active, run `python -m pytest`. The unit tests run without Docker.
+- From `backend` with the virtual environment active, run `python -m pytest`. Set `TEST_DATABASE_URL` to a dedicated PostgreSQL test database with schema creation privileges to include the account and isolation tests. They create and remove a temporary schema. Without this variable the database tests are skipped.
 - From `apps/web`, run `npm run typecheck` and `npm run build`.
 
 ## How a practice session will work

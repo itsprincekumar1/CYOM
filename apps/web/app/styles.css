@@ -8,3 +8,20 @@ p { margin-top: 12vh; font: bold .8rem monospace; letter-spacing: .13em; }
 h1 { font-size: clamp(2.6rem, 10vw, 7rem); line-height: 1; letter-spacing: -.07em; margin: .3em 0; }
 section { max-width: 32rem; font-size: 1.2rem; line-height: 1.6; }
 a { display: inline-block; margin-top: 2rem; font-weight: 650; text-underline-offset: .3em; }
+* { box-sizing: border-box; }
+.grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3rem; margin-top: 3rem; }
+h1 { font-size: clamp(2.5rem,6vw,5rem); }
+h2, p, button { overflow-wrap: anywhere; }
+h2 { margin: 0; line-height: 1.2; }
+p { margin-top: 3rem; }
+section { background: white; padding: 2rem; border-radius: 1.25rem; font-size: 1rem; }
+form { display: grid; gap: 1rem; margin: 1.5rem 0; }
+input, button { font: inherit; border: 1px solid #bccbc7; border-radius: .6rem; padding: .75rem; width: 100%; }
+input { margin-top: .35rem; }
+button { cursor: pointer; background: #087056; color: white; border: none; font-weight: 600; }
+button:disabled { opacity: .65; cursor: wait; }
+header button { width: auto; }
+button[aria-pressed] { margin-bottom: .5rem; text-align: left; }
+button[aria-pressed=false], .link { background: #e9f2ef; color: #145548; }
+.danger, [role=alert] { color: #922c16; background: #ffece5; padding: 1rem; }
+@media(max-width: 760px) { .grid { grid-template-columns: 1fr; gap: 1rem; margin-top: 1rem; } section { padding: 1.25rem; } }

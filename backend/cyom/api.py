@@ -1,7 +1,10 @@
 import psycopg
 from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from redis import Redis, RedisError
 
+from .accounts import router
 from .config import DATABASE_URL, REDIS_URL
 
 app = FastAPI(title="CYOM", version="0.1.0")
@@ -22,3 +25,21 @@ def ready():
     except (psycopg.Error, RedisError):
         raise HTTPException(503, "Storage unavailable") from None
     return {"status": "ready"}
+
+
+app.include_router(router)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_input(request, exc):
+    return JSONResponse({"detail": "Check your input and try again."}, status_code=422)
+
+
+@app.exception_handler(psycopg.errors.UniqueViolation)
+async def duplicate(request, exc):
+    return JSONResponse({"detail": "Workspace name already in use."}, status_code=409)
+
+
+@app.exception_handler(psycopg.OperationalError)
+async def unavailable(request, exc):
+    return JSONResponse({"detail": "Database unavailable."}, status_code=503)
