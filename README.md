@@ -102,6 +102,14 @@ Only machine drafts starting in the selected material are replaced. Save any cor
 
 The worker uses surrounding text for context. Select the starting page of a question as well as any continuation or answer-key pages you want to refresh. Matching uses the original question number and section on that page, then exact prompt text. If both change, check for an extra draft. Review saves pause during processing. A failed run leaves the previous results intact.
 
+### Project question bank
+
+Open **Private documents → Question bank** to search prompts, options and subparts. Combine subject, topic, chapter, format and difficulty filters, or select **Show duplicates only**. Expand a group and choose **Review source** to locate a copy. Use **Review and correct** to tag it, then save a draft or confirm. Tags are encrypted in that copy’s revision. Options suggest MCQ and subparts suggest Multipart. Other tags are assigned manually. Reopen the bank to refresh the results.
+
+The [matching rules](backend/cyom/bank.py) group equal prompts with the same ordered subpart text and the same set of option texts, including repeated options. Whitespace and Unicode composition are normalized. Case, symbols, numbers and units are preserved. Question numbering, option order, marks, answers and tags do not affect grouping. Confirmed copies appear first. Each source retains its own answer, tags and review history. A group is shown when a single copy meets all active filters.
+
+Grouping is computed per project on read. It preserves originals and does not detect paraphrases or compare diagrams. Check source context before treating matches as interchangeable.
+
 ### Checks
 
 - From `backend` with the virtual environment active, run `python -m pytest`. Set `TEST_DATABASE_URL` to a dedicated PostgreSQL test database with schema creation privileges to include the account and isolation tests. They create and remove a temporary schema. Without this variable the database tests are skipped.

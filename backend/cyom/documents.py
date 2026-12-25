@@ -178,3 +178,8 @@ def review_source(doc_id: UUID, source_id: UUID, pid=Depends(project), db=Depend
     if raw[:20] != reviews.identity(doc_id, row["page_number"]):
         raise HTTPException(503, "Source unavailable.")
     return {"text": raw[20:].decode(), "confidence": row["ocr_confidence"]}
+
+
+@router.get("/question-bank")
+def question_bank(pid=Depends(project), db=Depends(connection)):
+    return reviews.question_bank(db, pid)

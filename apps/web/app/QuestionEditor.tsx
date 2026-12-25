@@ -1,12 +1,14 @@
 import { useRef, useState } from "react";
 
 type Part = { label: string; text: string };
+export type Tags = {subject: string; chapter: string; topic: string; format: string; difficulty: string};
 type Content = {
+  tags: Tags;
   number: string; section: string; text: string; marks: number | null;
   options: Part[]; subparts: Part[]; answer: string | null;
 };
 export type Question = Content & {
-  source_id: string | null; original: Content; ordinal: number; revision: number; confirmed: boolean;
+  source_id: string | null; original: Omit<Content, "tags">; ordinal: number; revision: number; confirmed: boolean;
   page: number; line: number;
 };
 type Props = {
@@ -16,8 +18,8 @@ type Props = {
 };
 
 function fields(q: Content): Content {
-  const {number, section, text, marks, options, subparts, answer} = q;
-  return {number, section, text, marks, options, subparts, answer};
+  const {number, section, text, marks, options, subparts, answer, tags} = q;
+  return {number, section, text, marks, options, subparts, answer, tags};
 }
 
 export default function QuestionEditor({question: q, filename, source, confidence, getOriginal, save}: Props) {
@@ -70,7 +72,7 @@ export default function QuestionEditor({question: q, filename, source, confidenc
             {" · Line "}{q.line} · {(snapshot || {confidence}).confidence === null ? "Embedded text" : "OCR " + (snapshot || {confidence}).confidence + "%"}</small>
           <pre>{(snapshot?.text ?? source).split(/\r\n|[\r\n\u2028\u2029]/).map((line,i) =>
             <div key={i}>{i+1 === q.line ? <mark>{line}</mark> : line || " "}</div>)}</pre>
-          <button className="link" disabled={saving} onClick={() => setDraft(fields(q.original))}>
+          <button className="link" disabled={saving} onClick={() => setDraft(fields({...q.original, tags: draft.tags}))}>
             Restore original extraction in editor
           </button>
         </div>
@@ -98,6 +100,20 @@ export default function QuestionEditor({question: q, filename, source, confidenc
               onChange={e => setDraft({...draft, marks:e.target.value === "" ? null : Number(e.target.value)})}/></label>
             <label>Answer key<textarea value={draft.answer ?? ""}
               onChange={e => setDraft({...draft, answer:e.target.value})}/></label>
+            <div className="tag-fields">
+              {(["subject", "chapter", "topic"] as const).map(k => <label key={k}>{k}
+                <input maxLength={k === "subject" ? 100 : 120} value={draft.tags[k]}
+                  onChange={e => setDraft({...draft, tags:{...draft.tags, [k]:e.target.value}})}/>
+              </label>)}
+              {(["format", "difficulty"] as const).map(k => <label key={k}>{k}
+                <select value={draft.tags[k]} onChange={e => setDraft({...draft,
+                  tags:{...draft.tags, [k]: e.target.value}})}>
+                  <option value="">Untagged</option>
+                  {(k === "format" ? ["MCQ","Multiple select","Numerical","Short answer","Long answer","True/false","Multipart","Other"]
+                    : ["Easy","Medium","Hard"]).map(v => <option key={v}>{v}</option>)}
+                </select>
+              </label>)}
+            </div>
             {error && <div role="alert">{error}</div>}
             {q.confirmed && <small>Saving a draft reopens this question for review.</small>}
             <button className="link" type="submit" value="draft">Save draft</button>

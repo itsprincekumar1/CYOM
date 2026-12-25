@@ -1,3 +1,4 @@
+import QuestionBank from "./QuestionBank";
 import { useEffect, useState } from "react";
 
 import QuestionEditor, { type Question } from "./QuestionEditor";
@@ -92,6 +93,19 @@ export default function Documents({ workspace, project }: { workspace: string; p
     });
   }}>
     <summary>Private documents</summary>
+    <QuestionBank load={async () => (await request("/question-bank")).json()}
+      review={async (id, ordinal) => {
+        const docs = await (await request("")).json();
+        const pages = await (await request("/" + id + "/pages")).json();
+        const questions: Question[] = await (await request("/" + id + "/questions")).json();
+        if (!questions.some(q => q.ordinal === ordinal)) throw new Error("Source changed");
+        setRows(docs); setSelected([]); setPreview({id, pages, questions});
+        requestAnimationFrame(() => {
+          const item = document.getElementById(id + "-" + ordinal);
+          item?.focus(); item?.scrollIntoView({block:"center"});
+        });
+      }}/>
+
     <form onSubmit={e => {
       e.preventDefault();
       const input = e.currentTarget.elements.namedItem("files") as HTMLInputElement;
@@ -153,7 +167,8 @@ export default function Documents({ workspace, project }: { workspace: string; p
               <b>Review needed</b>}
             <pre>{page.text || "No readable text found."}</pre>
             {preview.questions.filter(q => q.page === page.number).map(q =>
-              <article key={q.ordinal}>
+              <article key={q.ordinal} id={doc.id + "-" + q.ordinal} tabIndex={-1}>
+                <div><small>{Object.values(q.tags).filter(Boolean).join(" · ") || "Untagged"}</small></div>
                 <b>{q.confirmed ? "Confirmed" : "Needs review"}</b><br/>
                 <small>{q.section} · Line {q.line}{q.marks !== null && " · " + q.marks + " marks"}</small>
                 <div><b>{q.number}. </b>{q.text || "Check missing question text"}</div>

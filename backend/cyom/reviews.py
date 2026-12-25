@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .storage import cipher
+from . import bank
 
 
 class Part(BaseModel):
@@ -17,6 +18,7 @@ class Part(BaseModel):
 class Review(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
     revision: int = Field(ge=0, le=2147483646)
+    tags: bank.Tags | None = None
     confirmed: bool = Field(strict=True)
     number: str = Field(min_length=1, max_length=40)
     section: str = Field(max_length=500)
@@ -58,25 +60,27 @@ def present(key, doc, row):
     if revision:
         prefix = b"review:" + ref + revision.to_bytes(4, "big")
         latest = decode(key, row["edited"], prefix)
+    if not latest.get("tags"):
+        latest["tags"] = bank.defaults({**original, **latest})
     return {**original, **latest, "ordinal": ordinal, "revision": revision,
             "source_id": row["source_id"], "original": original, "document_id": doc}
 
 
 SELECT = """
-    SELECT q.ordinal,q.source_id,q.ciphertext,r.revision,r.edited FROM extracted_questions q
+    SELECT d.filename,d.id AS document_id,q.ordinal,q.source_id,q.ciphertext,r.revision,r.edited FROM extracted_questions q
     JOIN documents d ON d.id=q.document_id
     LEFT JOIN LATERAL (
         SELECT revision,ciphertext AS edited FROM question_reviews
         WHERE document_id=q.document_id AND ordinal=q.ordinal
         ORDER BY revision DESC LIMIT 1
     ) r ON true
-    WHERE d.id=%s AND d.project_id=%s AND d.status IN ('ready','needs_ocr')
+    WHERE d.project_id=%s AND d.status IN ('ready','needs_ocr')
 """
 
 
 def listing(db, doc: UUID, project):
     key = cipher()
-    rows = db.execute(SELECT + " ORDER BY q.ordinal", (doc, project))
+    rows = db.execute(SELECT + " AND d.id=%s ORDER BY q.ordinal", (project, doc))
     return sorted((present(key, doc, row) for row in rows), key=lambda q: (q["page"], q["line"]))
 
 
@@ -85,14 +89,17 @@ def save(db, doc: UUID, project, ordinal, review):
                        (doc, project)).fetchone()
     if state and state["reprocess_pages"]:
         raise HTTPException(409, "Reprocessing in progress. Reopen the review when it finishes.")
-    args = (doc, project, ordinal)
-    row = db.execute(SELECT + " AND q.ordinal=%s", args).fetchone()
+    args = (project, doc, ordinal)
+    row = db.execute(SELECT + " AND d.id=%s AND q.ordinal=%s", args).fetchone()
     if not row:
         raise HTTPException(404, "Question unavailable.")
     conflict = HTTPException(409, "This question changed. Reopen the review to load the latest version.")
     if (row["revision"] or 0) != review.revision:
         raise conflict
     key = cipher()
+    if review.tags is None:
+        previous = present(key, doc, row)
+        review.tags = bank.Tags(**previous["tags"])
     revision = review.revision + 1
     prefix = b"review:" + identity(doc, ordinal) + revision.to_bytes(4, "big")
     encrypted = key.encrypt(prefix + review.model_dump_json(exclude={"revision"}).encode())
@@ -101,3 +108,10 @@ def save(db, doc: UUID, project, ordinal, review):
                       (doc, ordinal, revision, encrypted)).rowcount:
         raise conflict
     return present(key, doc, dict(row, revision=revision, edited=encrypted))
+
+
+def question_bank(db, project):
+    key = cipher()
+    rows = db.execute(SELECT + " ORDER BY d.created_at,d.id,q.page_number,q.ordinal", (project,))
+    return bank.group(dict(present(key, row["document_id"], row), filename=row["filename"])
+                      for row in rows)

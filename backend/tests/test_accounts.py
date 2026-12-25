@@ -310,3 +310,65 @@ def test_selective_reprocessing(database, monkeypatch):
     assert processor.run_once()
     assert a.get(path).json()[0]["reprocess_failed"]
     assert a.get(url).json() == after
+
+
+def test_question_bank(database, monkeypatch):
+    import json
+    from subprocess import CompletedProcess
+    from cryptography.fernet import Fernet
+    from cyom import processor
+    from cyom.questions import parse
+
+    monkeypatch.setenv("CYOM_STORAGE_KEY", Fernet.generate_key().decode())
+    monkeypatch.setattr(processor, "scan", lambda *_: True)
+    a, b = client(), client()
+    for c, email in [(a, "tag@example.org"), (b, "another@example.org")]:
+        c.post("/auth/register", json={"email": email, "password": "question bank tests"})
+    root = "/workspaces/" + a.get("/workspaces").json()[0]["id"] + "/projects"
+
+    def project(name):
+        pid = a.post(root, json={"name": name}).json()["id"]
+        return root + "/" + pid + "/documents"
+
+    def simulate(module, data, suffix, selected):
+        pages = [{"text": data[5:].decode(), "confidence": None}]
+        return CompletedProcess([], 0, json.dumps({"pages": pages, "questions": parse(pages)}))
+
+    monkeypatch.setattr(processor, "invoke", simulate)
+    path = project("Algebra")
+    bank = path + "/question-bank"
+    docs = []
+    for i, text in enumerate(["1. Find x\n(A) 2 (B) 3", "4. Find   x\n(A) 3 (B) 2",
+                              "1. Find x\n(A) 4 (B) 3"]):
+        doc = a.post(path, headers={"X-Filename": f"{i}.pdf"}, content=b"%PDF-" + text.encode()).json()
+        docs.append(path + "/" + doc["id"])
+        assert processor.run_once()
+    assert client().get(bank).status_code == 401
+    assert b.get(bank).status_code == 404
+    assert a.get(project("Other") + "/question-bank").json() == []
+    assert sorted(map(len, a.get(bank).json())) == [1, 2]
+    url = docs[1] + "/questions"
+    q = a.get(url).json()[0]
+    assert q["tags"]["format"] == "MCQ"
+    edit = {k: q[k] for k in ("revision", "number", "section", "options", "subparts", "marks", "text", "answer")}
+    tags = dict(subject="Math", chapter="Linear equations", topic="Solving", format="MCQ", difficulty="Easy")
+    edit.update(confirmed=True, tags=tags)
+    assert a.put(url + "/1", json=dict(edit, tags={"difficulty": "invalid"})).status_code == 422
+    assert a.put(url + "/1", json=edit).is_success
+    assert a.post(docs[1] + "/reprocess", json={"pages": [1]}).is_success
+    assert processor.run_once()
+    group = next(g for g in a.get(bank).json() if len(g) == 2)
+    assert group[0]["confirmed"] and group[0]["tags"] == tags
+    assert group[1]["tags"]["topic"] == ""
+    assert group[0]["document_id"] != group[1]["document_id"]
+    assert a.put(url + "/1", json=dict(edit, revision=1, text="Find y")).is_success
+    assert len(a.get(bank).json()) == 3
+    assert a.get(docs[0] + "/questions").json()[0]["text"] == "Find x"
+
+
+def test_signature_keeps_scientific_distinctions():
+    from cyom.bank import signature
+
+    keys = {signature(dict(text=text, options=[], subparts=[]))
+            for text in ["1 m", "1 M", "1 mm", "2 m", "-1 m", "1 m²", "1 m2"]}
+    assert len(keys) == 7
