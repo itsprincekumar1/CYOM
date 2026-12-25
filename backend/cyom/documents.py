@@ -1,3 +1,4 @@
+from pydantic import BaseModel, Field, StrictInt
 from . import reviews
 from hashlib import sha256
 from urllib.parse import quote, unquote
@@ -34,7 +35,7 @@ async def upload_body(request: Request, authorized=Depends(project)):
 @router.get("")
 def listing(pid=Depends(project), db=Depends(connection)):
     return db.execute(
-        """SELECT id,filename,size_bytes,created_at,status FROM documents
+        """SELECT id,filename,size_bytes,created_at,status,reprocess_pages,reprocess_failed FROM documents
            WHERE project_id=%s ORDER BY created_at DESC""", (pid,)
     ).fetchall()
 
@@ -50,13 +51,13 @@ def upload(request: Request, response: Response, data=Depends(upload_body),
     record = db.execute(
         """INSERT INTO documents(id,project_id,filename,size_bytes,checksum,ciphertext)
            VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (project_id,checksum) DO NOTHING
-           RETURNING id,filename,size_bytes,created_at,status""",
+           RETURNING id,filename,size_bytes,created_at,status,reprocess_pages,reprocess_failed""",
         (doc_id, pid, filename, len(data), checksum, encrypted)
     ).fetchone()
     if not record:
         response.status_code = 200
         record = db.execute(
-            """SELECT id,filename,size_bytes,created_at,status FROM documents
+            """SELECT id,filename,size_bytes,created_at,status,reprocess_pages,reprocess_failed FROM documents
                WHERE project_id=%s AND checksum=%s""", (pid, checksum)
         ).fetchone()
     return record
@@ -140,3 +141,40 @@ def questions(doc_id: UUID, pid=Depends(project), db=Depends(connection)):
 def update_question(doc_id: UUID, ordinal: int, review: reviews.Review,
                     pid=Depends(project), db=Depends(connection)):
     return reviews.save(db, doc_id, pid, ordinal, review)
+
+
+class Selection(BaseModel):
+    pages: list[StrictInt] = Field(min_length=1, max_length=500)
+
+
+@router.post("/{doc_id}/reprocess", status_code=202)
+def reprocess(doc_id: UUID, selection: Selection, pid=Depends(project), db=Depends(connection)):
+    row = db.execute("""SELECT status,reprocess_pages FROM documents
+                        WHERE id=%s AND project_id=%s FOR UPDATE""", (doc_id, pid)).fetchone()
+    if not row:
+        raise HTTPException(404, "Document unavailable.")
+    if row["status"] not in ("ready", "needs_ocr") or row["reprocess_pages"]:
+        raise HTTPException(409, "Document unavailable for reprocessing.")
+    numbers = sorted(set(selection.pages))
+    available = {r["number"] for r in db.execute(
+        "SELECT number FROM document_pages WHERE document_id=%s", (doc_id,))}
+    if not available.issuperset(numbers):
+        raise HTTPException(422, "Select existing pages or sections.")
+    db.execute("""UPDATE documents SET reprocess_pages=%s, reprocess_failed=false,
+                  attempts=0,due_at=now() WHERE id=%s""", (numbers, doc_id))
+    return {"pages": numbers}
+
+
+@router.get("/{doc_id}/sources/{source_id}")
+def review_source(doc_id: UUID, source_id: UUID, pid=Depends(project), db=Depends(connection)):
+    row = db.execute("""SELECT s.page_number,s.ciphertext,s.ocr_confidence FROM review_sources s
+                         JOIN documents d ON s.document_id=d.id
+                         WHERE s.id=%s AND d.id=%s AND d.project_id=%s
+                         AND d.status IN ('ready','needs_ocr')""",
+                     (source_id, doc_id, pid)).fetchone()
+    if not row:
+        raise HTTPException(404, "Source unavailable.")
+    raw = cipher().decrypt(bytes(row["ciphertext"]))
+    if raw[:20] != reviews.identity(doc_id, row["page_number"]):
+        raise HTTPException(503, "Source unavailable.")
+    return {"text": raw[20:].decode(), "confidence": row["ocr_confidence"]}

@@ -10,6 +10,7 @@ from psycopg.rows import dict_row
 
 from . import accounts
 from .storage import cipher
+from .reprocess import merge
 
 LOG = logging.getLogger(__name__)
 
@@ -20,20 +21,21 @@ def connect():
 
 def claim():
     with connect() as db:
-        db.execute("""UPDATE documents SET status='failed', lease=NULL, due_at=NULL
+        db.execute("""UPDATE documents SET status=CASE WHEN reprocess_pages IS NULL THEN 'failed' ELSE status END,
+                      reprocess_failed=reprocess_pages IS NOT NULL, reprocess_pages=NULL, lease=NULL, due_at=NULL
                       WHERE due_at <= now() AND attempts >= 3""")
         return db.execute("""
             UPDATE documents SET attempts=attempts+1, lease=gen_random_uuid(),
                 due_at=now()+interval '12 minutes',
-                status=CASE WHEN scanned_at IS NULL THEN 'scanning' ELSE 'extracting' END
+                status=CASE WHEN reprocess_pages IS NOT NULL THEN status WHEN scanned_at IS NULL THEN 'scanning' ELSE 'extracting' END
             WHERE id=(SELECT id FROM documents WHERE due_at <= now()
                       ORDER BY due_at FOR UPDATE SKIP LOCKED LIMIT 1)
-            RETURNING id,lease,filename,ciphertext,scanned_at
+            RETURNING id,lease,filename,ciphertext,scanned_at,reprocess_pages,last_ordinal
         """).fetchone()
 
 
-def invoke(module, data, suffix):
-    return subprocess.run([sys.executable, "-m", "cyom." + module, suffix],
+def invoke(module, data, suffix, selected=()):
+    return subprocess.run([sys.executable, "-m", "cyom." + module, suffix, *map(str, selected)],
                           input=data, capture_output=True, timeout=600 if module == 'extract' else 65)
 
 
@@ -64,22 +66,29 @@ def process(job):
                                  WHERE id=%s AND lease=%s""", match).rowcount:
                 return
 
-    result = invoke("extract", data, suffix)
+    selected = job["reprocess_pages"]
+    result = invoke("extract", data, suffix, selected or ())
     result.check_returncode()
     payload = json.loads(result.stdout)
     pages = payload["pages"]
-    status = "needs_ocr" if not all(p["text"] for p in pages) else "ready"
     with connect() as db:
-        if not db.execute("""UPDATE documents SET status=%s,due_at=NULL,lease=NULL
-                             WHERE id=%s AND lease=%s""", (status, *match)).rowcount:
+        if not db.execute("SELECT id FROM documents WHERE id=%s AND lease=%s FOR UPDATE",
+                          match).fetchone():
             return
-        db.execute("DELETE FROM document_pages WHERE document_id=%s", (doc,))
+        last = (merge(db, doc, selected, pages, key, job["last_ordinal"])
+                if selected else len(payload["questions"]))
+        status = "needs_ocr" if not all(p["text"] for p in pages) else "ready"
+        db.execute("""UPDATE documents SET status=%s,due_at=NULL,lease=NULL,
+                      last_ordinal=%s,reprocess_pages=NULL,reprocess_failed=false
+                      WHERE id=%s AND lease=%s""", (status, last, *match))
+        if selected:
+            return
         with db.cursor() as cur:
             cur.executemany("INSERT INTO document_pages VALUES (%s,%s,%s,%s)", [
                 (doc, i, key.encrypt(doc.bytes + i.to_bytes(4, "big") + page["text"].encode()),
                  page["confidence"]) for i, page in enumerate(pages, 1)
             ])
-            cur.executemany("INSERT INTO extracted_questions VALUES (%s,%s,%s,%s)", [
+            cur.executemany("INSERT INTO extracted_questions(document_id,page_number,ordinal,ciphertext) VALUES (%s,%s,%s,%s)", [
                 (doc, q["page"], i, key.encrypt(b"question:" + doc.bytes + i.to_bytes(4, "big")
                                               + json.dumps(q).encode()))
                 for i, q in enumerate(payload["questions"], 1)
@@ -97,7 +106,10 @@ def run_once():
         with connect() as db:
             db.execute("""
                 UPDATE documents SET lease=NULL,
-                    status=CASE WHEN attempts>=3 THEN 'failed' ELSE 'queued' END,
+                    status=CASE WHEN reprocess_pages IS NOT NULL THEN status
+                                WHEN attempts>=3 THEN 'failed' ELSE 'queued' END,
+                    reprocess_failed=attempts>=3 AND reprocess_pages IS NOT NULL,
+                    reprocess_pages=CASE WHEN attempts<3 THEN reprocess_pages END,
                     due_at=CASE WHEN attempts<3 THEN now()+attempts*interval '10 seconds' END
                 WHERE id=%s AND lease=%s
             """, (job["id"], job["lease"]))

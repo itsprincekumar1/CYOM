@@ -244,3 +244,69 @@ def test_scan_failure_retry_and_quarantine(database, monkeypatch):
     assert a.post(doc + "/retry").status_code == 409
     assert a.get(doc + "/pages").status_code == 404
     assert a.post(doc + "/ticket").status_code == 404
+
+
+def test_selective_reprocessing(database, monkeypatch):
+    import json
+    from subprocess import CompletedProcess
+    from cryptography.fernet import Fernet
+    from cyom import processor
+    from cyom.questions import parse
+
+    monkeypatch.setenv("CYOM_STORAGE_KEY", Fernet.generate_key().decode())
+    monkeypatch.setattr(processor, "scan", lambda *_: True)
+    a, b = client(), client()
+    for c, email in [(a, "first@example.org"), (b, "second@example.org")]:
+        c.post("/auth/register", json={"email": email, "password": "only for rerun tests"})
+    ws = a.get("/workspaces").json()[0]["id"]
+    root = f"/workspaces/{ws}/projects"
+    path = root + "/" + a.post(root, json={"name": "Math"}).json()["id"] + "/documents"
+    doc = path + "/" + a.post(path, headers={"X-Filename": "a.pdf"}, content=b"%PDF-test").json()["id"]
+
+    def simulate(module, data, suffix, selected):
+        text = "1. First\n2. Second\n3. Third"
+        if selected:
+            assert selected == [1]
+            text = "3. Third corrected\n1. First changed\n4. New"
+        pages = [{"text": text, "confidence": 80},
+                 {"text": "5. Unchanged" if not selected else "", "confidence": None}]
+        return CompletedProcess([], 0, json.dumps({"pages": pages, "questions": parse(pages)}))
+
+    monkeypatch.setattr(processor, "invoke", simulate)
+    assert processor.run_once()
+    url = doc + "/questions"
+    original = a.get(doc + "/pages").json()
+    for i in (1, 2):
+        draft = dict(revision=0, confirmed=i == 1, number=str(i), section="Math",
+                     text=f"Saved {i}", marks=3, answer=None, subparts=[], options=[])
+        assert a.put(f"{url}/{i}", json=draft).is_success
+    before = a.get(url).json()
+    rerun = doc + "/reprocess"
+    assert b.post(rerun, json={"pages": [1]}).status_code == 404
+    for invalid in [[], [0], [3], [-1]]:
+        assert a.post(rerun, json={"pages": invalid}).status_code == 422
+    assert a.post(rerun, json={"pages": [1]}).status_code == 202
+    assert a.post(rerun, json={"pages": [1]}).status_code == 409
+    assert a.put(url + "/2", json=dict(draft, revision=1)).status_code == 409
+    assert processor.run_once()
+    after = a.get(url).json()
+    assert len(after) == 5
+    assert a.get(doc + "/pages").json()[1] == original[1]
+    assert before[3] in after
+    for saved in before[:2]:
+        item = next(q for q in after if q["ordinal"] == saved["ordinal"])
+        source = doc + "/sources/" + item["source_id"]
+        assert a.get(source).json()["text"] == original[0]["text"]
+        assert b.get(source).status_code == 404
+        assert item == dict(saved, source_id=item["source_id"])
+    assert a.put(url + "/3", json=draft).status_code == 404
+    assert any(q["text"] == "Third corrected" for q in after)
+    assert a.post(rerun, json={"pages": [1]}).is_success
+    def fail(*args):
+        raise RuntimeError()
+    monkeypatch.setattr(processor, "invoke", fail)
+    with psycopg.connect(accounts.DATABASE_URL) as db:
+        db.execute("UPDATE documents SET attempts=2")
+    assert processor.run_once()
+    assert a.get(path).json()[0]["reprocess_failed"]
+    assert a.get(url).json() == after

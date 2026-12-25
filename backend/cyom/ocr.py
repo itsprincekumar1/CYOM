@@ -21,12 +21,15 @@ def recognize(image):
     return record["text"], record["confidence"]
 
 
-def pdf_pages(data):
+def pdf_pages(data, selected=None):
     reader = PdfReader(BytesIO(data), strict=True)
     if len(reader.pages) > 500:
         raise ValueError("Too many pages")
     with pdfium.PdfDocument(data) as rendered:
         for index, page in enumerate(reader.pages):
+            if selected and index + 1 not in selected:
+                yield "", None
+                continue
             text = page.extract_text()
             # A scanned paper can have a digital page number or header.
             if not text.strip() or (len(text.strip()) < 80 and len(page.images)):
@@ -41,7 +44,7 @@ def pdf_pages(data):
             yield text, None
 
 
-def docx_pages(data):
+def docx_pages(data, selected=None):
     ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     rel = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
     with ZipFile(BytesIO(data)) as archive:
@@ -54,6 +57,7 @@ def docx_pages(data):
                     name = posixpath.normpath(posixpath.join("word", link.get("Target", "")))
                     links[link.get("Id")] = name.lstrip("/")
         parts, scores = [], []
+        number = 1
         for el in root.iter():
             if el.tag == ns + "t":
                 parts.append(el.text or "")
@@ -61,10 +65,11 @@ def docx_pages(data):
                 parts.append("\t")
             elif el.tag == ns + "br" and el.get(ns + "type") == "page":
                 yield "".join(parts), min(scores, default=None)
+                number += 1
                 parts, scores = [], []
             elif el.tag in (ns + "p", ns + "br", ns + "cr"):
                 parts.append("\n")
-            elif el.tag.endswith("}blip"):
+            elif el.tag.endswith("}blip") and (not selected or number in selected):
                 name = links.get(el.get(rel + "embed"), "")
                 if name.startswith("word/media/") and name.lower().endswith((".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp")):
                     with Image.open(BytesIO(archive.read(name))) as image:

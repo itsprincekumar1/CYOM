@@ -6,11 +6,12 @@ type Content = {
   options: Part[]; subparts: Part[]; answer: string | null;
 };
 export type Question = Content & {
-  original: Content; ordinal: number; revision: number; confirmed: boolean;
+  source_id: string | null; original: Content; ordinal: number; revision: number; confirmed: boolean;
   page: number; line: number;
 };
 type Props = {
   question: Question; filename: string; source: string; confidence: number | null;
+  getOriginal?: () => Promise<{text: string; confidence: number | null}>;
   save: (values: Content & {revision: number; confirmed: boolean}) => Promise<void>;
 };
 
@@ -19,7 +20,10 @@ function fields(q: Content): Content {
   return {number, section, text, marks, options, subparts, answer};
 }
 
-export default function QuestionEditor({question: q, filename, source, confidence, save}: Props) {
+export default function QuestionEditor({question: q, filename, source, confidence, getOriginal, save}: Props) {
+  const [snapshot, setSnapshot] = useState<{text: string; confidence: number | null}>();
+  const [sourceError, setSourceError] = useState(false);
+  const [loading, setLoading] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState(fields(q));
   const [error, setError] = useState("");
@@ -44,9 +48,16 @@ export default function QuestionEditor({question: q, filename, source, confidenc
   }
 
   return <>
-    <button className="link" onClick={() => {
+    {sourceError && <div role="alert">Saved source unavailable. Reopen the review.</div>}
+    <button className="link" disabled={loading} onClick={async () => {
+      if (getOriginal) {
+        setSourceError(false); setLoading(true);
+        try { setSnapshot(await getOriginal()); }
+        catch { setSourceError(true); return; }
+        finally { setLoading(false); }
+      }
       setDraft(fields(q)); setError(""); dialog.current?.showModal();
-      dialog.current?.querySelector("mark")?.scrollIntoView({block:"center"});
+      requestAnimationFrame(() => dialog.current?.querySelector("mark")?.scrollIntoView({block:"center"}));
     }}>{q.confirmed ? "Edit confirmed question" : "Review and correct"}</button>
     <dialog ref={dialog} className="editor" aria-label="Review question"
       onCancel={e => { if (saving) e.preventDefault(); }}>
@@ -54,10 +65,10 @@ export default function QuestionEditor({question: q, filename, source, confidenc
         <button disabled={saving} onClick={() => dialog.current?.close()}>Cancel</button></header>
       <div className="review-columns">
         <div>
-          <h3>Original source</h3>
+          <h3>{snapshot ? "Original source before reprocessing" : "Original source"}</h3>
           <small>{filename} · {filename.toLowerCase().endsWith(".pdf") ? "Page" : "Section"} {q.page}
-            {" · Line "}{q.line} · {confidence === null ? "Embedded text" : "OCR " + confidence + "%"}</small>
-          <pre>{source.split(/\r\n|[\r\n\u2028\u2029]/).map((line,i) =>
+            {" · Line "}{q.line} · {(snapshot || {confidence}).confidence === null ? "Embedded text" : "OCR " + (snapshot || {confidence}).confidence + "%"}</small>
+          <pre>{(snapshot?.text ?? source).split(/\r\n|[\r\n\u2028\u2029]/).map((line,i) =>
             <div key={i}>{i+1 === q.line ? <mark>{line}</mark> : line || " "}</div>)}</pre>
           <button className="link" disabled={saving} onClick={() => setDraft(fields(q.original))}>
             Restore original extraction in editor

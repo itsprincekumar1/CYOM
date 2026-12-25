@@ -59,11 +59,11 @@ def present(key, doc, row):
         prefix = b"review:" + ref + revision.to_bytes(4, "big")
         latest = decode(key, row["edited"], prefix)
     return {**original, **latest, "ordinal": ordinal, "revision": revision,
-            "original": original, "document_id": doc}
+            "source_id": row["source_id"], "original": original, "document_id": doc}
 
 
 SELECT = """
-    SELECT q.ordinal,q.ciphertext,r.revision,r.edited FROM extracted_questions q
+    SELECT q.ordinal,q.source_id,q.ciphertext,r.revision,r.edited FROM extracted_questions q
     JOIN documents d ON d.id=q.document_id
     LEFT JOIN LATERAL (
         SELECT revision,ciphertext AS edited FROM question_reviews
@@ -77,10 +77,14 @@ SELECT = """
 def listing(db, doc: UUID, project):
     key = cipher()
     rows = db.execute(SELECT + " ORDER BY q.ordinal", (doc, project))
-    return [present(key, doc, row) for row in rows]
+    return sorted((present(key, doc, row) for row in rows), key=lambda q: (q["page"], q["line"]))
 
 
 def save(db, doc: UUID, project, ordinal, review):
+    state = db.execute("SELECT reprocess_pages FROM documents WHERE id=%s AND project_id=%s FOR UPDATE",
+                       (doc, project)).fetchone()
+    if state and state["reprocess_pages"]:
+        raise HTTPException(409, "Reprocessing in progress. Reopen the review when it finishes.")
     args = (doc, project, ordinal)
     row = db.execute(SELECT + " AND q.ordinal=%s", args).fetchone()
     if not row:

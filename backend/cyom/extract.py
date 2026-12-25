@@ -7,9 +7,9 @@ from .questions import parse
 from .storage import validate
 
 
-def extract(data, suffix):
+def extract(data, suffix, selected=None):
     validate("upload." + suffix, data)
-    source = pdf_pages(data) if suffix == "pdf" else docx_pages(data)
+    source = pdf_pages(data, selected) if suffix == "pdf" else docx_pages(data, selected)
     pages = []
     length = 0
     for raw, score in source:
@@ -19,8 +19,8 @@ def extract(data, suffix):
         if len(pages) >= 500 or length > 2_000_000:
             raise ValueError("Extraction limit reached")
         pages.append({"text": text, "confidence": score})
-    return {"pages": pages, "questions": parse(pages)}
+    return {"pages": pages, "questions": [] if selected else parse(pages)}
 
 
 if __name__ == "__main__":
-    print(json.dumps(extract(sys.stdin.buffer.read(), sys.argv[1])))
+    print(json.dumps(extract(sys.stdin.buffer.read(), sys.argv[1], set(map(int, sys.argv[2:])))))

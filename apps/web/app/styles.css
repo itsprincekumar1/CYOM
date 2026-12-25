@@ -47,3 +47,7 @@ summary { cursor: pointer; color: #087056; font-weight: 600; }
 .editor .part { display: grid; grid-template-columns: 5rem 1fr 3rem; align-items: center; gap: .4rem; margin-top: .5rem; }
 @media(min-width:761px) { .review-columns > div { position: sticky; top: 0; align-self: start; } }
 @media(max-width:760px) { .review-columns { grid-template-columns: 1fr; gap: 0; } }
+.rerun { background: #f7f6ef; padding: .75rem 0; border-bottom: 1px solid #ccd3ca; }
+.rerun button { margin-top: .5rem; }
+.pick { display: flex; gap: .5rem; align-items: center; margin-top: 1rem; cursor: pointer; }
+.pick input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #087056; }

@@ -4,7 +4,7 @@ Initial review against [c4379a0](https://github.com/itsprincekumar1/CYOM/tree/c4
 
 Checked items have evidence in the repository. Open items are unfinished or unverified. The plan’s approval checkboxes record decisions. This checklist tracks delivery. Local configuration and live infrastructure are listed separately.
 
-**Next milestone:** support selective reprocessing without losing reviewed questions.
+**Next milestone:** deduplicate questions and tag them by subject, topic, chapter, format and difficulty.
 
 ## 1. Foundation
 
@@ -77,7 +77,7 @@ See [OCR](backend/cyom/ocr.py), [numbered question parsing](backend/cyom/questio
 - [x] Show source text and editable extraction side by side on desktop, with OCR confidence where available and review status.
 - [x] Let students correct parsing errors, save drafts, confirm questions and reopen confirmed questions.
 - [x] Prevent stale edits from overwriting newer revisions.
-- [ ] Reprocess selected material while preserving reviewed questions.
+- [x] Reprocess selected PDF pages or DOCX sections while preserving saved drafts, confirmations, revision history and original sources. See the [merge logic](backend/cyom/reprocess.py).
 - [ ] Deduplicate questions and tag subject, topic, chapter, format and difficulty.
 - [ ] Store searchable question records and generate embeddings for retrieval.
 - [ ] Version extraction results, provider settings, models and prompts.

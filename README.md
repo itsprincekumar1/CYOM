@@ -94,6 +94,14 @@ Edit the number, section, prompt, options, subparts, marks or answer key. **Save
 
 Each save appends an encrypted revision. The document, page or DOCX section, starting line and original extraction remain unchanged. If another tab saves first, reopen the review to load the latest revision. The worker runs locally without OS sandboxing, so use trusted test files during development.
 
+### Selective reprocessing
+
+Stop the previous worker before applying migration 007, then restart the API and worker. Under **Review text and questions**, select PDF pages or DOCX sections and choose **Reprocess selected**. Reopen the review after processing finishes. The worker uses the stored original without another upload.
+
+Only machine drafts starting in the selected material are replaced. Save any corrections first. Reviewed questions keep their identifiers, revision history and confirmation status. Open the editor to see the original source snapshot alongside the saved question. The main preview shows the latest extraction.
+
+The worker uses surrounding text for context. Select the starting page of a question as well as any continuation or answer-key pages you want to refresh. Matching uses the original question number and section on that page, then exact prompt text. If both change, check for an extra draft. Review saves pause during processing. A failed run leaves the previous results intact.
+
 ### Checks
 
 - From `backend` with the virtual environment active, run `python -m pytest`. Set `TEST_DATABASE_URL` to a dedicated PostgreSQL test database with schema creation privileges to include the account and isolation tests. They create and remove a temporary schema. Without this variable the database tests are skipped.

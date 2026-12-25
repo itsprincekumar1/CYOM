@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import QuestionEditor, { type Question } from "./QuestionEditor";
-type DocumentRow = { id: string; filename: string; size_bytes: number; status: string };
+type DocumentRow = { id: string; filename: string; size_bytes: number; status: string; reprocess_pages: number[] | null; reprocess_failed: boolean };
 
 export default function Documents({ workspace, project }: { workspace: string; project: string }) {
   const base = "/api/workspaces/" + workspace + "/projects/" + project + "/documents";
@@ -11,7 +11,8 @@ export default function Documents({ workspace, project }: { workspace: string; p
 
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<{id: string; questions: Question[]; pages: {number: number; text: string; confidence: number | null}[]}>();
-  const pending = rows.some(row => ["queued", "scanning", "extracting"].includes(row.status));
+  const [selected, setSelected] = useState<number[]>([]);
+  const pending = rows.some(row => row.reprocess_pages || ["queued", "scanning", "extracting"].includes(row.status));
 
   useEffect(() => {
     if (!pending || busy || !open) return;
@@ -118,16 +119,34 @@ export default function Documents({ workspace, project }: { workspace: string; p
         setRows(await (await request("")).json());
       })}>Retry processing</button>}
       {["ready", "needs_ocr"].includes(doc.status) && <>
-        <button className="link" disabled={!!busy} onClick={() => void run("Loading text...", async () => {
+        {doc.reprocess_failed && <div role="alert">Reprocessing failed. Previous results are intact. Select the material again to retry.</div>}
+        {doc.reprocess_pages && <div role="status">Reprocessing {doc.reprocess_pages.length} selected. Reopen review when complete.</div>}
+        <button className="link" disabled={!!busy || !!doc.reprocess_pages} onClick={() => void run("Loading text...", async () => {
           if (preview?.id === doc.id) return setPreview(undefined);
           const pages = await (await request("/" + doc.id + "/pages")).json();
           const questions = await (await request("/" + doc.id + "/questions")).json();
+          setSelected([]);
           setPreview({id: doc.id, pages, questions});
         })}>{preview?.id === doc.id ? "Hide review" : "Review text and questions"}</button>
         {preview?.id === doc.id && <div className="preview">
           <h4>{preview.questions.length} questions · {preview.questions.filter(q => q.confirmed).length} confirmed</h4>
           <small>Check the draft against the source. OCR scores describe text recognition only.</small>
+          <div className="rerun">
+            <small>Only unreviewed questions starting on selected pages or sections will be replaced. Saved drafts and confirmations keep their original sources.</small>
+            <button disabled={!!busy || !selected.length} onClick={() => void run("Queueing…", async () => {
+              await request("/" + doc.id + "/reprocess", {
+                method: "POST", headers: {"Content-Type": "application/json", "X-CYOM": "1"},
+                body: JSON.stringify({pages: selected}),
+              });
+              setRows(old => old.map(r => r.id === doc.id ? {...r, reprocess_pages: selected, reprocess_failed: false} : r));
+              setPreview(undefined);
+            })}>Reprocess selected ({selected.length})</button>
+          </div>
           {preview.pages.map(page => <div key={page.number}>
+            <label className="pick"><input type="checkbox" checked={selected.includes(page.number)}
+              onChange={e => setSelected(e.target.checked ? [...selected, page.number] : selected.filter(n => n !== page.number))}/>
+              Select {doc.filename.toLowerCase().endsWith(".pdf") ? "page" : "section"} {page.number}
+            </label>
             <h4>{doc.filename.toLowerCase().endsWith(".pdf") ? "Page" : "Section"} {page.number}
               {page.confidence !== null && " · OCR " + page.confidence + "%"}</h4>
             {(!page.text || (page.confidence !== null && page.confidence < 80)) &&
@@ -141,7 +160,8 @@ export default function Documents({ workspace, project }: { workspace: string; p
                 {[...q.subparts, ...q.options].map((part, i) =>
                   <div key={i}>({part.label}) {part.text}</div>)}
                 <small>{q.answer ? "Answer: " + q.answer : "No answer detected"}</small>
-                <QuestionEditor question={q} filename={doc.filename} source={page.text} confidence={page.confidence}
+                <QuestionEditor key={q.source_id || "live"} question={q}
+                  getOriginal={q.source_id ? async () => (await request("/" + doc.id + "/sources/" + q.source_id)).json() : undefined} filename={doc.filename} source={page.text} confidence={page.confidence}
                   save={async values => {
                     const updated = await (await request("/" + doc.id + "/questions/" + q.ordinal, {
                       method: "PUT", headers: {"Content-Type": "application/json", "X-CYOM": "1"},
