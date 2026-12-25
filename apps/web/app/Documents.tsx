@@ -1,10 +1,6 @@
 import { useEffect, useState } from "react";
 
-type Part = {label: string; text: string};
-type Question = {
-  number: string; text: string; section: string; page: number; line: number;
-  marks: number | null; options: Part[]; subparts: Part[]; answer: string | null;
-};
+import QuestionEditor, { type Question } from "./QuestionEditor";
 type DocumentRow = { id: string; filename: string; size_bytes: number; status: string };
 
 export default function Documents({ workspace, project }: { workspace: string; project: string }) {
@@ -129,7 +125,7 @@ export default function Documents({ workspace, project }: { workspace: string; p
           setPreview({id: doc.id, pages, questions});
         })}>{preview?.id === doc.id ? "Hide review" : "Review text and questions"}</button>
         {preview?.id === doc.id && <div className="preview">
-          <h4>{preview.questions.length} questions detected</h4>
+          <h4>{preview.questions.length} questions · {preview.questions.filter(q => q.confirmed).length} confirmed</h4>
           <small>Check the draft against the source. OCR scores describe text recognition only.</small>
           {preview.pages.map(page => <div key={page.number}>
             <h4>{doc.filename.toLowerCase().endsWith(".pdf") ? "Page" : "Section"} {page.number}
@@ -138,12 +134,22 @@ export default function Documents({ workspace, project }: { workspace: string; p
               <b>Review needed</b>}
             <pre>{page.text || "No readable text found."}</pre>
             {preview.questions.filter(q => q.page === page.number).map(q =>
-              <article key={q.line}>
+              <article key={q.ordinal}>
+                <b>{q.confirmed ? "Confirmed" : "Needs review"}</b><br/>
                 <small>{q.section} · Line {q.line}{q.marks !== null && " · " + q.marks + " marks"}</small>
                 <div><b>{q.number}. </b>{q.text || "Check missing question text"}</div>
                 {[...q.subparts, ...q.options].map((part, i) =>
                   <div key={i}>({part.label}) {part.text}</div>)}
                 <small>{q.answer ? "Answer: " + q.answer : "No answer detected"}</small>
+                <QuestionEditor question={q} filename={doc.filename} source={page.text} confidence={page.confidence}
+                  save={async values => {
+                    const updated = await (await request("/" + doc.id + "/questions/" + q.ordinal, {
+                      method: "PUT", headers: {"Content-Type": "application/json", "X-CYOM": "1"},
+                      body: JSON.stringify(values),
+                    })).json();
+                    setPreview(old => old && {...old, questions: old.questions.map(item =>
+                      item.ordinal === updated.ordinal ? updated : item)});
+                  }}/>
               </article>)}
           </div>)}
         </div>}

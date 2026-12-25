@@ -88,7 +88,11 @@ The [parser](backend/cyom/questions.py) recognizes numbered prompts, uppercase c
 Answer key: 1-B
 ```
 
-Open a project's private documents and choose **Review text and questions**. Check the page and line for each draft. Unnumbered prompts or unconventional layouts may be missed. Editing and confirmation are pending. The worker runs locally without OS sandboxing, so use trusted test files during development.
+Open a project's private documents and choose **Review text and questions**. Check the page and line for each draft. Unnumbered prompts or unconventional layouts may be missed. Choose **Review and correct** to compare a question with the extracted source text. The highlighted line is the original starting line. On mobile the source appears above the editor.
+
+Edit the number, section, prompt, options, subparts, marks or answer key. **Save draft** leaves the question open for review. **Save and confirm** records approval. Editing a confirmed question and saving a draft reopens it. **Restore original extraction in editor** fills the form with the original values without saving. Cancel discards unsaved changes.
+
+Each save appends an encrypted revision. The document, page or DOCX section, starting line and original extraction remain unchanged. If another tab saves first, reopen the review to load the latest revision. The worker runs locally without OS sandboxing, so use trusted test files during development.
 
 ### Checks
 

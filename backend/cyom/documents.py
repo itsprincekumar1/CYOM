@@ -1,4 +1,4 @@
-import json
+from . import reviews
 from hashlib import sha256
 from urllib.parse import quote, unquote
 from uuid import UUID, uuid4
@@ -133,13 +133,10 @@ def questions(doc_id: UUID, pid=Depends(project), db=Depends(connection)):
     if not db.execute("""SELECT id FROM documents WHERE id=%s AND project_id=%s
                          AND status IN ('ready','needs_ocr')""", (doc_id, pid)).fetchone():
         raise HTTPException(404, "Questions unavailable.")
-    key = cipher()
-    result = []
-    for row in db.execute("""SELECT ordinal,ciphertext FROM extracted_questions
-                             WHERE document_id=%s ORDER BY ordinal""", (doc_id,)):
-        raw = key.decrypt(bytes(row["ciphertext"]))
-        prefix = b"question:" + doc_id.bytes + row["ordinal"].to_bytes(4, "big")
-        if not raw.startswith(prefix):
-            raise HTTPException(503, "Question unavailable.")
-        result.append(json.loads(raw[len(prefix):]))
-    return result
+    return reviews.listing(db, doc_id, pid)
+
+
+@router.put("/{doc_id}/questions/{ordinal}")
+def update_question(doc_id: UUID, ordinal: int, review: reviews.Review,
+                    pid=Depends(project), db=Depends(connection)):
+    return reviews.save(db, doc_id, pid, ordinal, review)

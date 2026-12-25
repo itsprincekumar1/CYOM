@@ -164,7 +164,33 @@ def test_documents(database, monkeypatch):
         assert b.get(doc + "/questions").status_code == 404
         questions = a.get(doc + "/questions").json()
         if name.endswith(".docx"):
-            assert questions[0]["text"] == "Physics"
+            original = questions[0]
+            assert original["text"] == "Physics"
+            url = doc + "/questions/1"
+            draft = dict(revision=0, confirmed=False, number="4", section="Science",
+                         text="What is speed?", marks=2, answer="A", subparts=[],
+                         options=[dict(label="A", text="Distance / time"),
+                                  dict(label="B", text="Time / distance")])
+            assert b.put(url, json=draft).status_code == 404
+            assert a.put(url, json=dict(draft, page=5)).status_code == 422
+            assert a.put(url, json=dict(draft, line=1)).status_code == 422
+            assert a.put(url, json=dict(draft, marks=-2)).status_code == 422
+            assert a.put(url, json=draft).json()["revision"] == 1
+            assert a.put(url, json=draft).status_code == 409
+            assert a.put(url, json=dict(draft, revision=1, confirmed=True)).is_success
+            saved = a.get(doc + "/questions").json()[0]
+            assert saved["confirmed"] and saved["text"] == draft["text"]
+            assert saved["original"] == original["original"]
+            assert saved["original"]["text"] == "Physics"
+            for field in ("page", "line", "document_id", "ordinal"):
+                assert saved[field] == original[field]
+            assert a.get(doc + "/pages").json() == pages
+            reopened = a.put(url, json=dict(draft, revision=2)).json()
+            assert not reopened["confirmed"] and reopened["revision"] == 3
+            with psycopg.connect(accounts.DATABASE_URL) as db:
+                changes = db.execute("SELECT ciphertext FROM question_reviews").fetchall()
+                assert len(changes) == 3
+                assert all(b"What is speed?" not in bytes(r[0]) for r in changes)
         else:
             assert questions == []
         assert b.post(doc + "/ticket").status_code == 404
