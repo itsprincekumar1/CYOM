@@ -2,9 +2,60 @@
 
 CYOM is a planned web app for students who want to turn past exam papers and study materials into timed practice tests. Students will be able to check extracted questions, build a mock exam, and trace each question back to the material they uploaded.
 
-**Project status — Planning.** The MVP scope is approved. This repository contains the product plan and AWS preparation guide. There is no runnable application yet.
+**Project status — Initial scaffold.** The web preview, API checks, and worker diagnostic task are available for local development. Authentication, uploads, exams, and scoring are still planned.
 
 [Product and engineering plan](Create-Your-Own-Mock-Plan.md) · [AWS setup guide](AWS-Before-Development-Guide.md) · [Development roadmap](#development-roadmap)
+
+## Local development
+
+Use Node.js 22, Python 3.13, and Docker Compose v2. No AWS account or AI provider key is needed. Run each service in its own terminal, starting from the repository root.
+
+### 1. Start PostgreSQL and Redis
+
+```sh
+docker compose up -d --wait
+```
+
+Compose binds both services to localhost. The database uses disposable development credentials. The [initialization script](infra/init.sql) enables pgvector on first startup. Use `docker compose down` to stop the services and retain the database volume.
+
+### 2. Install the backend and run FastAPI
+
+```sh
+cd backend
+python -m venv .venv
+# PowerShell
+.venv/Scripts/Activate.ps1
+# On macOS or Linux use: source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn cyom.api:app --reload
+```
+
+Open [API docs](http://127.0.0.1:8000/docs). [Health](http://127.0.0.1:8000/health) checks the API process. [Readiness](http://127.0.0.1:8000/ready) also checks PostgreSQL and Redis and returns HTTP 503 if either is unavailable. Override `DATABASE_URL` and `REDIS_URL` in the backend environment to use other services.
+
+### 3. Start the worker
+
+In another terminal, change to `backend`, activate the same virtual environment, and run:
+
+```sh
+python -m celery -A cyom.worker:app worker --pool=solo --loglevel=INFO
+```
+
+The worker shares the API configuration and registers a diagnostic task called `cyom.ping`. Document processing is still planned.
+
+### 4. Start the web app
+
+```sh
+cd apps/web
+npm ci
+npm run dev
+```
+
+Visit [localhost:3000](http://localhost:3000). The preview checks API health on each page load. Set `API_URL` in the web server environment to override the default `http://127.0.0.1:8000`.
+
+### Checks
+
+- From `backend` with the virtual environment active, run `python -m pytest`. The unit tests run without Docker.
+- From `apps/web`, run `npm run typecheck` and `npm run build`.
 
 ## How a practice session will work
 
