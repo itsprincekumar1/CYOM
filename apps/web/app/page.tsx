@@ -1,14 +1,17 @@
 "use client";
 
+import Documents from './Documents';
 import { useEffect, useState } from "react";
 
 type Space = { id: string; name: string };
+type Project = Space & { created_at: string };
 type Student = { id: string; email: string };
 
 export default function Home() {
   const [user, setUser] = useState<Student | null>(null);
   const [register, setRegister] = useState(false);
   const [spaces, setSpaces] = useState<Space[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [selected, select] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -16,6 +19,7 @@ export default function Home() {
 
   function clear() {
     setUser(null);
+    setProjects([]);
     setSpaces([]);
     select("");
   }
@@ -43,9 +47,16 @@ export default function Home() {
     finally { setBusy(false); }
   }
 
+  async function openSpace(id: string) {
+    const items = await api("/workspaces/" + id + "/projects");
+    setProjects(items);
+    select(id);
+  }
+
   async function load(student: Student | null) {
     if (!student) return;
     const list = await api("/workspaces");
+    await openSpace(list[0].id);
     setSpaces(list);
     setUser(student);
   }
@@ -69,7 +80,7 @@ export default function Home() {
         <div className="grid">
           <section>
             {spaces.map(s => <button key={s.id} disabled={busy} aria-pressed={active?.id === s.id}
-              onClick={() => { select(s.id); setError(""); }}>{s.name}</button>)}
+              onClick={() => run(() => openSpace(s.id))}>{s.name}</button>)}
             <form onSubmit={e => {
               e.preventDefault();
               const form = e.currentTarget;
@@ -77,6 +88,7 @@ export default function Home() {
               void run(async () => {
                 const space = await api("/workspaces", "POST", { name });
                 setSpaces([...spaces, space]);
+                setProjects([]);
                 select(space.id);
                 form.reset();
               });
@@ -90,6 +102,32 @@ export default function Home() {
             <small>Private · Only you have access</small>
             <form onSubmit={e => {
               e.preventDefault();
+              const form = e.currentTarget;
+              const name = new FormData(form).get("name");
+              void run(async () => {
+                const project = await api("/workspaces/" + active.id + "/projects", "POST", { name });
+                setProjects([project, ...projects]);
+                form.reset();
+              });
+            }}>
+              <label>New project<input name="name" required maxLength={80} pattern=".*\S.*"
+                placeholder="e.g. Mechanics mock exam" /></label>
+              <button disabled={busy}>Create project</button>
+            </form>
+            <div aria-live="polite">
+              <h3>Projects ({projects.length})</h3>
+              {projects.length === 0 ? <small>Create your first project above.</small> :
+                <ul className="projects">{projects.map(project =>
+                  <li key={project.id}>
+                    <strong>{project.name}</strong>
+                    <small>Created {new Date(project.created_at).toLocaleDateString()}</small>
+                    <Documents workspace={active.id} project={project.id} />
+                  </li>
+                )}</ul>}
+            </div>
+            <details><summary>Workspace settings</summary>
+            <form onSubmit={e => {
+              e.preventDefault();
               const name = new FormData(e.currentTarget).get("name");
               void run(async () => {
                 const updated = await api("/workspaces/" + active.id, "PATCH", { name });
@@ -100,12 +138,16 @@ export default function Home() {
               <button disabled={busy}>Rename workspace</button>
             </form>
             {spaces.length > 1 && <button className="danger" disabled={busy} onClick={() => {
-              if (confirm("Permanently delete “" + active.name + "”?")) void run(async () => {
+              if (confirm("Permanently delete “" + active.name + "” and all its projects and documents?")) void run(async () => {
                 await api("/workspaces/" + active.id, "DELETE");
-                setSpaces(spaces.filter(s => s.id !== active.id));
-                select("");
+                const remaining = spaces.filter(s => s.id !== active.id);
+                setSpaces(remaining);
+                select(remaining[0].id);
+                setProjects([]);
+                await openSpace(remaining[0].id);
               });
             }}>Delete workspace</button>}
+            </details>
           </section>}
         </div>
       </> : <div className="grid">

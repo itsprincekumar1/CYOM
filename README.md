@@ -2,7 +2,7 @@
 
 CYOM is a planned web app for students who want to turn past exam papers and study materials into timed practice tests. Students will be able to check extracted questions, build a mock exam, and trace each question back to the material they uploaded.
 
-**Project status — Student accounts and workspaces.** Register, sign in, and organize private workspaces locally. Uploads, exams, and scoring are still planned.
+**Project status — Student accounts and workspaces.** Register, sign in, and create projects in private workspaces locally. Uploads, exams, and scoring are still planned.
 
 [Product and engineering plan](Create-Your-Own-Mock-Plan.md) · [AWS setup guide](AWS-Before-Development-Guide.md) · [Development roadmap](#development-roadmap)
 
@@ -55,12 +55,22 @@ Visit [localhost:3000](http://localhost:3000). Choose **Create an account** to s
 
 ### Accounts and workspaces
 
-Run `python -m cyom.migrate` in the activated backend environment against the intended PostgreSQL database before first use, including for existing development volumes. The initial schema can be applied repeatedly.
+Run `python -m cyom.migrate` in the activated backend environment against the intended PostgreSQL database before first use, including for existing development volumes. Numbered SQL migrations run once in order. Append new scripts without editing applied ones. Production starts without demo data. For local data, register a student and create a project from the workspace dashboard. Tests seed disposable schemas through fixtures and API calls.
 
 - Registration creates a student account and a private **My workspace**. Switch workspaces by selecting a name. Selection resets to the oldest workspace on reload. Deletion is permanent and each account must retain one workspace.
 - FastAPI exposes `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, and `POST /auth/logout`. Use `GET/POST /workspaces` and `GET/PATCH/DELETE /workspaces/{id}` for owner-only access. Mutations require the configured Origin and `X-CYOM: 1`.
 - Passwords use Argon2id and must contain 15–128 characters. PostgreSQL stores a digest of each session token. The HttpOnly cookie expires after 24 hours. Signing out revokes the current session. Registration and login share a ten-attempt limit per email per ten minutes, reset on successful login.
 - Set the backend variable `WEB_ORIGIN` to the exact browser origin (default `http://localhost:3000`). Use an HTTPS origin outside local development to enable Secure cookies. Keep database credentials outside Git. Email verification, account recovery, and deployment-level traffic controls remain future work.
+
+### Private project documents
+
+Open **Private documents** under a project, select one or more PDF or DOCX files, and choose **Upload files**. The web app sends files individually, with a provisional 8 MiB limit per file. A failed file does not undo other uploads. Repeating the same content in a project returns the existing document. Deleting a workspace permanently deletes its projects and documents.
+
+The local API encrypts original file bytes with Fernet before storing them in PostgreSQL. Filenames and metadata are stored separately in plain text. Downloads require an owner session and a signed ticket valid for 60 seconds. Tickets are sent in a request header.
+
+The API uses `CYOM_STORAGE_KEY` if supplied. Otherwise it creates `~/.cyom/storage.key` under the server user's home directory on first use. **Back up the key separately from the database.** Losing or replacing it makes previous uploads unreadable. Use a shared, secret-managed Fernet key for multiple API instances. Never commit it.
+
+Only use trusted test files locally. Format checks do not scan for malware. Quarantine, malware scanning and the planned S3 deployment are outstanding.
 
 ### Checks
 

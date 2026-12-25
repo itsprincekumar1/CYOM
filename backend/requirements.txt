@@ -6,3 +6,6 @@ httpx>=0.28,<1
 pytest>=8,<10
 argon2-cffi>=23,<26
 email-validator>=2,<3
+cryptography>=44
+pypdf>=6
+defusedxml>=0.7

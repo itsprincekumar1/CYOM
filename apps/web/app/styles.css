@@ -25,3 +25,10 @@ button[aria-pressed] { margin-bottom: .5rem; text-align: left; }
 button[aria-pressed=false], .link { background: #e9f2ef; color: #145548; }
 .danger, [role=alert] { color: #922c16; background: #ffece5; padding: 1rem; }
 @media(max-width: 760px) { .grid { grid-template-columns: 1fr; gap: 1rem; margin-top: 1rem; } section { padding: 1.25rem; } }
+.projects { list-style: none; padding: 0; }
+.projects li { border-top: 1px solid #ccd3ca; padding: .85rem 0; overflow-wrap: anywhere; }
+.projects strong { display: block; font-size: 1.05rem; letter-spacing: normal; }
+details { margin-top: 2rem; border-top: 1px solid #ccd3ca; padding-top: 1rem; }
+summary { cursor: pointer; color: #087056; font-weight: 600; }
+.projects details { margin-top: .75rem; border: none; padding: 0; }
+.projects .link { margin-top: .5rem; overflow-wrap: anywhere; }

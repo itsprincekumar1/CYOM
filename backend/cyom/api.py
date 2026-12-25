@@ -4,6 +4,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from redis import Redis, RedisError
 
+from .documents import router as documents_router
+from .projects import router as projects_router
 from .accounts import router
 from .config import DATABASE_URL, REDIS_URL
 
@@ -28,6 +30,8 @@ def ready():
 
 
 app.include_router(router)
+app.include_router(projects_router)
+app.include_router(documents_router)
 
 
 @app.exception_handler(RequestValidationError)

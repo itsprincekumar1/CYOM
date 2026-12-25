@@ -13,7 +13,7 @@ pytestmark = pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="requ
 
 
 @pytest.fixture
-def database(monkeypatch):
+def database(monkeypatch, request):
     url = os.environ["TEST_DATABASE_URL"]
     schema = "test_" + uuid4().hex
     with psycopg.connect(url, autocommit=True) as db:
@@ -22,6 +22,12 @@ def database(monkeypatch):
             isolated = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
             monkeypatch.setattr(accounts, "DATABASE_URL", isolated)
             monkeypatch.setattr("cyom.migrate.DATABASE_URL", isolated)
+            if getattr(request, "param", None) == "legacy":
+                from pathlib import Path
+
+                with psycopg.connect(isolated) as old:
+                    old.execute(Path(accounts.__file__).with_name("001_accounts.sql").read_text())
+                    old.execute("INSERT INTO students(email,password_hash) VALUES ('seed@example.org','fixture')")
             migrate()
             migrate()
             yield
@@ -79,3 +85,91 @@ def test_attempt_limit(database):
     for _ in range(10):
         assert c.post("/auth/login", json=data).status_code == 401
     assert c.post("/auth/login", json=data).status_code == 429
+
+
+def test_projects(database):
+    a, b = client(), client()
+    for c, email in [(a, "one@example.org"), (b, "two@example.org")]:
+        assert c.post("/auth/register", json={"email": email, "password": "only for test users"}).is_success
+    first = a.get("/workspaces").json()[0]["id"]
+    second = a.post("/workspaces", json={"name": "Second"}).json()["id"]
+    path = f"/workspaces/{first}/projects"
+    other = f"/workspaces/{second}/projects"
+    data = {"name": " Mechanics "}
+    assert client().get(path).status_code == 401
+    assert b.get(path).status_code == 404
+    assert b.post(path, json=data).status_code == 404
+    assert a.post(path, json={"name": "  "}).status_code == 422
+    created = a.post(path, json=data)
+    assert created.status_code == 201 and created.json()["name"] == "Mechanics"
+    assert a.post(path, json={"name": "mechanics"}).status_code == 409
+    assert a.get(other).json() == []
+    assert a.post(other, json=data).status_code == 201
+    migrate()
+    assert a.get(path).json() == [created.json()]
+
+
+@pytest.mark.parametrize("database", ["legacy"], indirect=True)
+def test_upgrade_preserves_existing_student(database):
+    with psycopg.connect(accounts.DATABASE_URL) as db:
+        assert db.execute("SELECT email FROM students").fetchone() == ("seed@example.org",)
+        assert db.execute("SELECT count(*) FROM projects").fetchone() == (0,)
+        assert db.execute("SELECT script FROM schema_migrations ORDER BY script").fetchall()[:2] == [
+            ("001_accounts.sql",), ("002_projects.sql",)
+        ]
+
+
+def test_documents(database, monkeypatch):
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    from cryptography.fernet import Fernet
+    from pypdf import PdfWriter
+
+
+    key = Fernet.generate_key()
+    monkeypatch.setenv("CYOM_STORAGE_KEY", key.decode())
+    a, b = client(), client()
+    for c, email in [(a, "a@example.org"), (b, "b@example.org")]:
+        assert c.post("/auth/register", json={"email": email, "password": "only for testing docs"}).is_success
+    ws = a.get("/workspaces").json()[0]["id"]
+    projects = f"/workspaces/{ws}/projects"
+    pid = a.post(projects, json={"name": "History"}).json()["id"]
+    path = f"{projects}/{pid}/documents"
+    pdf = BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=100, height=100)
+    writer.write(pdf)
+    word = BytesIO()
+    with ZipFile(word, "w") as archive:
+        archive.writestr("[Content_Types].xml", '<Types><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+        archive.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>')
+
+    assert client().get(path).status_code == 401
+    assert b.get(path).status_code == 404
+    for name, data in [("paper.pdf", pdf.getvalue()), ("paper.docx", word.getvalue())]:
+        args = {"headers": {"X-Filename": name}, "content": data}
+        assert b.post(path, **args).status_code == 404
+        result = a.post(path, **args)
+        assert result.status_code == 201
+        assert a.post(path, **args).json() == result.json()
+        doc = path + "/" + result.json()["id"]
+        assert b.post(doc + "/ticket").status_code == 404
+        ticket = a.post(doc + "/ticket").json()["ticket"]
+        headers = {"X-Ticket": ticket}
+        assert b.post(doc + "/download", headers=headers).status_code == 404
+        assert a.post(doc + "/download").status_code == 403
+        f = Fernet(key)
+        expired = f.encrypt_at_time(f.decrypt(ticket.encode()), 1).decode()
+        assert a.post(doc + "/download", headers={"X-Ticket": expired}).status_code == 403
+        download = a.post(doc + "/download", headers=headers)
+        assert download.content == data and "no-store" in download.headers["cache-control"]
+        with psycopg.connect(accounts.DATABASE_URL) as db:
+            stored = db.execute("SELECT ciphertext FROM documents WHERE id=%s",
+                                (result.json()["id"],)).fetchone()[0]
+            assert data not in bytes(stored)
+    assert len(a.get(path).json()) == 2
+    for name in ["fake.pdf", "fake.docx", "test.exe"]:
+        assert a.post(path, headers={"X-Filename": name}, content=b"junk").status_code == 415
+    monkeypatch.setattr("cyom.documents.MAX_BYTES", 2)
+    assert a.post(path, **args).status_code == 413
