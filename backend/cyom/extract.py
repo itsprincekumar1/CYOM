@@ -12,6 +12,15 @@ from .storage import validate
 def extract(data, suffix, selected=None):
     validate("upload." + suffix, data)
     source = pdf_pages(data, selected) if suffix == "pdf" else docx_pages(data, selected)
+    if suffix in ("png", "jpg", "jpeg"):
+        from io import BytesIO
+
+        from PIL import Image, ImageOps
+
+        from .ocr import recognize
+
+        with Image.open(BytesIO(data)) as image:
+            source = [recognize(ImageOps.exif_transpose(image))]
     pages = []
     length = 0
     for raw, score in source:
@@ -21,7 +30,13 @@ def extract(data, suffix, selected=None):
         if len(pages) >= 500 or length > 2_000_000:
             raise ValueError("Extraction limit reached")
         pages.append({"text": text, "confidence": score})
-    return {"pages": pages, "questions": [] if selected else parse(pages)}
+    from .layout import inspect
+
+    return {
+        "layout": inspect(data, suffix, pages, selected),
+        "pages": pages,
+        "questions": [] if selected else parse(pages),
+    }
 
 
 if __name__ == "__main__":

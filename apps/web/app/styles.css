@@ -310,3 +310,79 @@ summary {
   outline: 2px solid #087056;
   outline-offset: 2px;
 }
+.practice {
+  width: min(92vw, 880px);
+}
+.practice p {
+  margin: 1rem 0;
+  font: inherit;
+  letter-spacing: normal;
+}
+.practice .tools,
+.practice .navigator,
+.practice .clock {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0.8rem 0;
+}
+.practice .clock {
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  background: white;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid #ccd3ca;
+}
+.practice .tools button,
+.practice .navigator button {
+  width: auto;
+  margin: 0;
+}
+.practice pre {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 20rem;
+}
+.finish {
+  margin-top: 1rem;
+}
+.practice .summary {
+  background: #e9f2ef;
+  padding: 1rem;
+  border-radius: 0.8rem;
+}
+.practice .summary span {
+  margin-right: 1rem;
+}
+.practice .summary b {
+  display: inline-block;
+  min-width: 7rem;
+  text-transform: capitalize;
+}
+@media print {
+  body:has(.practice[open]) main * {
+    visibility: hidden;
+  }
+  body:has(.practice[open]) .practice[open],
+  body:has(.practice[open]) .practice[open] * {
+    visibility: visible;
+  }
+  .practice[open] {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    max-height: none;
+    height: auto;
+    overflow: visible;
+  }
+  .practice button,
+  .practice .controls {
+    display: none;
+  }
+  .practice article {
+    break-inside: avoid;
+  }
+}

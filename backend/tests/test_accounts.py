@@ -415,3 +415,97 @@ def test_signature_keeps_scientific_distinctions():
         for text in ["1 m", "1 M", "1 mm", "2 m", "-1 m", "1 m²", "1 m2"]
     }
     assert len(keys) == 7
+
+
+def test_recovery(database, monkeypatch):
+    from cyom import mail
+
+    sent = {}
+    monkeypatch.setattr(mail, "deliver", lambda email, purpose, code: sent.update({purpose: code}))
+    a = client()
+    creds = dict(email="verify@example.org", password="a long test password")
+    a.post("/auth/register", json=creds).raise_for_status()
+    a.post("/auth/verification").raise_for_status()
+    a.post("/auth/verify", json={"code": sent["verify"]}).raise_for_status()
+    assert a.get("/auth/me").json()["verified"]
+    a.post("/auth/forgot", json={"email": creds["email"]}).raise_for_status()
+    payload = dict(code=sent["reset"], password="a new strong secret password")
+    assert a.post("/auth/reset", json=payload).is_success
+    assert a.post("/auth/reset", json=payload).status_code == 400
+    assert a.get("/auth/me").status_code == 401
+    assert a.post("/auth/login", json=dict(creds, password=payload["password"])).is_success
+
+
+def test_exam_journey(database, monkeypatch):
+    from io import BytesIO
+
+    from cryptography.fernet import Fernet
+    from PIL import Image, ImageDraw, ImageFont
+
+    from cyom import processor
+    from cyom.grading import grade
+
+    monkeypatch.setenv("CYOM_STORAGE_KEY", Fernet.generate_key().decode())
+    monkeypatch.setattr(processor, "scan", lambda *_: True)
+    a, b = client(), client()
+    for c, email in [(a, "exam@example.org"), (b, "other@example.org")]:
+        c.post(
+            "/auth/register", json=dict(email=email, password="exam password for tests")
+        ).raise_for_status()
+    root = "/workspaces/" + a.get("/workspaces").json()[0]["id"] + "/projects"
+    token = {"Idempotency-Key": str(uuid4())}
+    params = dict(headers=token, json={"name": "Science"})
+    proj = a.post(root, **params).json()
+    assert a.post(root, **params).json() == proj
+    assert len(a.get(root + "?limit=1").json()) == 1
+    path = root + "/" + proj["id"]
+    for i, word in enumerate(["France", "Italy", "Germany"]):
+        image = Image.new("RGB", (1400, 640), "white")
+        draw = ImageDraw.Draw(image)
+        font = ImageFont.load_default(size=48)
+        for n, t in enumerate(
+            ["Time: 30 minutes", f"1. Name the capital of {word}", "(A) Paris", "(B) London", "Answer: A"]
+        ):
+            draw.text((60, 50 + n * 100), t, font=font, fill="black")
+        buf = BytesIO()
+        image.save(buf, format="PNG")
+        upload = a.post(path + "/documents", headers={"X-Filename": f"sample{i}.png"}, content=buf.getvalue())
+        upload.raise_for_status()
+        assert processor.run_once()
+    p = path + "/practice"
+    assert len(a.get(p + "/preset").json()["papers"]) == 3
+    data = a.post(p + "/preview", json={"count": 3, "penalty": 0.25}).json()
+    assert len(data["items"]) == 3
+    data["id"] = str(uuid4())
+    a.post(p + "/exams", json=data).raise_for_status()
+    start = p + "/exams/" + data["id"] + "/start"
+    uid = str(uuid4())
+    a.post(start, json={"id": uid, "confirmed": True}).raise_for_status()
+    url = p + "/attempts/" + uid
+    assert b.get(url).status_code == 404
+    assert "answer" not in a.get(url).json()["items"][0]
+    ans = {"0": "A", "1": "B"}
+    a.put(url, json=dict(revision=0, answers=ans)).raise_for_status()
+    assert a.get(url).json()["answers"] == ans
+    result = a.put(url, json=dict(revision=1, answers=ans, submit=True)).json()
+    assert result["summary"]["total"] == 0.75
+    assert a.put(url, json=dict(revision=0, answers={}, submit=True)).json()["answers"] == ans
+    assert b.get(p + "/attempts").status_code == 404
+    assert grade(
+        {"tags": {"format": "Numerical"}, "marks": 2, "answer": "1/2", "options": []}, "50%", {"tolerance": 0}
+    ) == ("correct", 2)
+    uid = str(uuid4())
+    a.post(start, json={"id": uid, "confirmed": True}).raise_for_status()
+    with psycopg.connect(accounts.DATABASE_URL) as db:
+        db.execute("UPDATE attempts SET deadline=now() WHERE id=%s", (uid,))
+    assert a.get(p + "/attempts/" + uid).json()["submitted_at"]
+    from zipfile import ZipFile
+
+    creds = {"password": "exam password for tests"}
+    export = a.post("/account/export", json=creds)
+    export.raise_for_status()
+    with ZipFile(BytesIO(export.content)) as z:
+        assert len([name for name in z.namelist() if name.endswith("original.png")]) == 3
+    assert a.post("/account/delete", json=creds).is_success
+    assert a.get("/auth/me").status_code == 401
+    assert b.get("/auth/me").is_success

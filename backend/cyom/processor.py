@@ -97,6 +97,26 @@ def process(job):
                       WHERE id=%s AND lease=%s""",
             (status, last, *match),
         )
+        from hashlib import sha256
+        from importlib.metadata import version
+        from pathlib import Path
+
+        from psycopg.types.json import Jsonb
+
+        settings = {
+            "parser": sha256(Path(__file__).with_name("questions.py").read_bytes()).hexdigest(),
+            "ocr": "Tesseract.js eng",
+            "ocr_lock": sha256(
+                (Path(__file__).resolve().parents[1] / "package-lock.json").read_bytes()
+            ).hexdigest(),
+            "pypdf": version("pypdf"),
+            "prompt": None,
+            "thumbnail": [2400, 3000],
+        }
+        db.execute(
+            "INSERT INTO extraction_runs(document_id,selected,settings,payload) VALUES (%s,%s,%s,%s)",
+            (doc, selected, Jsonb(settings), key.encrypt(doc.bytes + json.dumps(payload).encode())),
+        )
         if selected:
             return
         with db.cursor() as cur:

@@ -1,0 +1,8 @@
+*
+!cyom/
+!cyom/*.py
+!cyom/*.sql
+!cyom/*.cjs
+!requirements.txt
+!package*.json
+**/__pycache__

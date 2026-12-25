@@ -1,0 +1,41 @@
+name: cyom-staging
+x-backend: &backend
+  image: cyom-api:${RELEASE:-local}
+  build: ../backend
+  environment:
+    DATABASE_URL: ${DATABASE_URL:?Supply a private PostgreSQL URL}
+    REDIS_URL: ${REDIS_URL:?Supply a private Redis URL}
+    CYOM_STORAGE_KEY: ${CYOM_STORAGE_KEY:?Supply a persistent Fernet key}
+    WEB_ORIGIN: ${WEB_ORIGIN:?Supply the HTTPS web origin}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    MAIL_FROM: ${MAIL_FROM:-}
+  volumes: ["${CLAM_DB:?Supply a directory of updated ClamAV signatures}:/var/lib/clamav:ro"]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 2g
+  pids_limit: 180
+services:
+  migrate:
+    <<: *backend
+    command: ["python","-m","cyom.migrate"]
+  api:
+    <<: *backend
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request;urllib.request.urlopen('http://localhost:8000/ready')"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+  worker:
+    <<: *backend
+    command: ["python","-m","cyom.processor"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+  web:
+    image: cyom-web:${RELEASE:-local}
+    build: ../apps/web
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      api: {condition: service_healthy}

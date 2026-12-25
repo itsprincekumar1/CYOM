@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from psycopg.rows import dict_row
 from pydantic import BaseModel, EmailStr, Field, StringConstraints
 
+from .api_tools import pagination, replay
 from .config import DATABASE_URL
 
 origin = os.getenv("WEB_ORIGIN", "http://localhost:3000").rstrip("/")
@@ -54,7 +55,7 @@ def digest(token):
 
 def current(request: Request, db=Depends(connection)):
     user = db.execute(
-        """SELECT s.id, s.email FROM students s JOIN sessions t ON t.student_id=s.id
+        """SELECT s.id, s.email, s.verified FROM students s JOIN sessions t ON t.student_id=s.id
            WHERE t.digest=%s AND t.expires_at > now()""",
         (digest(request.cookies.get(cookie, "")),),
     ).fetchone()
@@ -86,7 +87,7 @@ def issue(db, user, request, response):
     response.set_cookie(
         cookie, token, max_age=lifetime, httponly=True, secure=secure, samesite="lax", path="/"
     )
-    return {"id": user["id"], "email": user["email"]}
+    return {"id": user["id"], "email": user["email"], "verified": user["verified"]}
 
 
 @router.post("/auth/register", status_code=201)
@@ -95,7 +96,7 @@ def register(data: Credentials, request: Request, response: Response, db=Depends
     throttle(db, email)
     user = db.execute(
         """INSERT INTO students(email,password_hash) VALUES (%s,%s)
-           ON CONFLICT DO NOTHING RETURNING id,email""",
+           ON CONFLICT DO NOTHING RETURNING id,email,verified""",
         (email, hasher.hash(data.password)),
     ).fetchone()
     if not user:
@@ -132,10 +133,12 @@ def logout(request: Request, response: Response, db=Depends(connection)):
 
 
 @router.get("/workspaces")
-def listing(user=Depends(current), db=Depends(connection)):
-    return db.execute(
-        "SELECT id,name FROM workspaces WHERE owner_id=%s ORDER BY created_at,id", (user["id"],)
-    ).fetchall()
+def listing(user=Depends(current), db=Depends(connection), page=Depends(pagination)):
+    return page(
+        db.execute(
+            "SELECT id,name FROM workspaces WHERE owner_id=%s ORDER BY created_at,id", (user["id"],)
+        ).fetchall()
+    )
 
 
 def owned(workspace_id: UUID, user=Depends(current), db=Depends(connection)):
@@ -153,9 +156,13 @@ def detail(workspace=Depends(owned)):
 
 
 @router.post("/workspaces", status_code=201)
-def create(data: Workspace, user=Depends(current), db=Depends(connection)):
+def create(request: Request, data: Workspace, user=Depends(current), db=Depends(connection)):
+    token, row = replay(db, request, "workspaces", "owner_id", user["id"], data.name)
+    if row:
+        return row
     return db.execute(
-        "INSERT INTO workspaces(owner_id,name) VALUES (%s,%s) RETURNING id,name", (user["id"], data.name)
+        "INSERT INTO workspaces(owner_id,name,creation_key) VALUES (%s,%s,%s) RETURNING id,name",
+        (user["id"], data.name, token),
     ).fetchone()
 
 
@@ -174,7 +181,7 @@ def rename(workspace_id: UUID, data: Workspace, user=Depends(current), db=Depend
 def remove(workspace_id: UUID, user=Depends(current), db=Depends(connection)):
     db.execute("SELECT id FROM students WHERE id=%s FOR UPDATE", (user["id"],))
     owned(workspace_id, user, db)
-    if len(listing(user, db)) <= 1:
+    if len(listing(user, db, list)) <= 1:
         raise HTTPException(409, "Keep at least one workspace.")
     db.execute("DELETE FROM workspaces WHERE id=%s AND owner_id=%s", (workspace_id, user["id"]))
     return {"deleted": True}

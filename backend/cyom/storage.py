@@ -50,14 +50,24 @@ def check_header(filename, data):
     if not filename or len(filename) > 180 or any(c in "/\\:" or ord(c) < 32 for c in filename):
         raise HTTPException(400, "Choose a valid filename of at most 180 characters.")
     if not (
-        (filename.lower().endswith(".pdf") and data.startswith(b"%PDF-"))
+        (filename.lower().endswith((".jpg", ".jpeg")) and data.startswith(bytes.fromhex("ffd8ff")))
+        or (filename.lower().endswith(".png") and data.startswith(bytes.fromhex("89504e470d0a1a0a")))
+        or (filename.lower().endswith(".pdf") and data.startswith(b"%PDF-"))
         or (filename.lower().endswith(".docx") and data.startswith(b"PK"))
     ):
-        raise HTTPException(415, "Choose a PDF or DOCX file.")
+        raise HTTPException(415, "Choose a PDF, DOCX, JPEG or PNG file.")
 
 
 def validate(filename, data):
     check_header(filename, data)
+    if filename.lower().endswith((".png", ".jpeg", ".jpg")):
+        from PIL import Image
+
+        with Image.open(BytesIO(data), formats=["PNG", "JPEG"]) as image:
+            if image.width * image.height > 30_000_000:
+                raise ValueError("Image too large")
+            image.verify()
+        return
     try:
         if filename.lower().endswith(".pdf") and data.startswith(b"%PDF-"):
             pdf = PdfReader(BytesIO(data), strict=True)

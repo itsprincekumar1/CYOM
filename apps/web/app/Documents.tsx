@@ -171,11 +171,11 @@ export default function Documents({
         }}
       >
         <label>
-          PDF or DOCX · up to 8 MiB each
+          PDF, DOCX, PNG or JPEG · up to 8 MiB each
           <input
             name="files"
             type="file"
-            accept=".pdf,.docx"
+            accept=".pdf,.docx,.png,.jpg,.jpeg"
             multiple
             required
             disabled={!!busy}

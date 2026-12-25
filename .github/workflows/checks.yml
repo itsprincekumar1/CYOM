@@ -3,6 +3,16 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate staging template with non-secret placeholders
+        run: DATABASE_URL=test REDIS_URL=test CYOM_STORAGE_KEY=test WEB_ORIGIN=https://example.org CLAM_DB=/tmp docker compose -f infra/containers.yaml config --quiet
+      - run: docker build -t cyom-api:ci backend
+      - run: docker run --rm cyom-api:ci python -c "from cyom.api import app; assert app.openapi()"
+      - run: docker build -t cyom-web:ci apps/web
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20

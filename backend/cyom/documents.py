@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, StrictInt
 
 from . import reviews
 from .accounts import connection, current, guard, owned
+from .api_tools import pagination
 from .storage import MAX_BYTES, check_header, cipher
 
 router = APIRouter(
@@ -34,12 +35,14 @@ async def upload_body(request: Request, authorized=Depends(project)):
 
 
 @router.get("")
-def listing(pid=Depends(project), db=Depends(connection)):
-    return db.execute(
-        """SELECT id,filename,size_bytes,created_at,status,reprocess_pages,reprocess_failed FROM documents
+def listing(pid=Depends(project), db=Depends(connection), page=Depends(pagination)):
+    return page(
+        db.execute(
+            """SELECT id,filename,size_bytes,created_at,status,reprocess_pages,reprocess_failed FROM documents
            WHERE project_id=%s ORDER BY created_at DESC""",
-        (pid,),
-    ).fetchall()
+            (pid,),
+        ).fetchall()
+    )
 
 
 @router.post("", status_code=201)
@@ -53,6 +56,14 @@ def upload(
     filename = unquote(request.headers.get("x-filename", "")).strip()
     check_header(filename, data)
     checksum = sha256(data).digest()
+    db.execute("SELECT id FROM projects WHERE id=%s FOR UPDATE", (pid,))
+    if (
+        db.execute(
+            "SELECT count(*) AS n FROM documents WHERE project_id=%s AND checksum<>%s", (pid, checksum)
+        ).fetchone()["n"]
+        >= 30
+    ):
+        raise HTTPException(413, "Limit of 30 source files per project.")
     doc_id = uuid4()
     encrypted = cipher().encrypt(doc_id.bytes + data)
     record = db.execute(
@@ -68,6 +79,11 @@ def upload(
                WHERE project_id=%s AND checksum=%s""",
             (pid, checksum),
         ).fetchone()
+    db.execute(
+        """INSERT INTO audit_events(student_id,action,resource)
+      SELECT w.owner_id,'upload',%s FROM projects p JOIN workspaces w ON p.workspace_id=w.id WHERE p.id=%s""",
+        (record["id"], pid),
+    )
     return record
 
 
@@ -168,7 +184,13 @@ def questions(doc_id: UUID, pid=Depends(project), db=Depends(connection)):
 def update_question(
     doc_id: UUID, ordinal: int, review: reviews.Review, pid=Depends(project), db=Depends(connection)
 ):
-    return reviews.save(db, doc_id, pid, ordinal, review)
+    saved = reviews.save(db, doc_id, pid, ordinal, review)
+    db.execute(
+        """INSERT INTO audit_events(student_id,action,resource)
+      SELECT w.owner_id,'edit',%s FROM projects p JOIN workspaces w ON p.workspace_id=w.id WHERE p.id=%s""",
+        (doc_id, pid),
+    )
+    return saved
 
 
 class Selection(BaseModel):
@@ -218,5 +240,30 @@ def review_source(doc_id: UUID, source_id: UUID, pid=Depends(project), db=Depend
 
 
 @router.get("/question-bank")
-def question_bank(pid=Depends(project), db=Depends(connection)):
-    return reviews.question_bank(db, pid)
+def question_bank(query: str = "", pid=Depends(project), db=Depends(connection), page=Depends(pagination)):
+    from .retrieval import rank
+
+    groups = reviews.question_bank(db, pid)
+    return page(rank(query, groups) if query else groups)
+
+
+@router.get("/{doc_id}/runs")
+def history(doc_id: UUID, pid=Depends(project), db=Depends(connection)):
+    rows = db.execute(
+        """SELECT r.id,r.created_at,r.settings,r.selected FROM extraction_runs r
+      JOIN documents d ON d.id=r.document_id WHERE d.id=%s AND d.project_id=%s ORDER BY r.created_at DESC""",
+        (doc_id, pid),
+    )
+    return rows.fetchall()
+
+
+@router.get("/{doc_id}/runs/{run_id}")
+def version(doc_id: UUID, run_id: UUID, pid=Depends(project), db=Depends(connection)):
+    row = db.execute(
+        """SELECT r.payload FROM extraction_runs r JOIN documents d ON d.id=r.document_id
+      WHERE d.id=%s AND d.project_id=%s AND r.id=%s""",
+        (doc_id, pid, run_id),
+    ).fetchone()
+    if not row:
+        raise HTTPException(404, "Run unavailable.")
+    return reviews.decode(cipher(), row["payload"], doc_id.bytes)

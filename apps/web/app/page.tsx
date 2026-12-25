@@ -1,11 +1,14 @@
 "use client";
 
+import Account from "./Account";
+import Recovery from "./Recovery";
+import Practice from "./Practice";
 import Documents from "./Documents";
 import { useEffect, useState } from "react";
 
 type Space = { id: string; name: string };
 type Project = Space & { created_at: string };
-type Student = { id: string; email: string };
+type Student = { id: string; verified: boolean; email: string };
 
 export default function Home() {
   const [user, setUser] = useState<Student | null>(null);
@@ -94,6 +97,8 @@ export default function Home() {
       {user ? (
         <>
           <p>{user.email}</p>
+          <Account />
+          {!user.verified && <Recovery verify />}
           <h2>Your workspaces</h2>
           <div className="grid">
             <section>
@@ -178,6 +183,10 @@ export default function Home() {
                             Created{" "}
                             {new Date(project.created_at).toLocaleDateString()}
                           </small>
+                          <Practice
+                            workspace={active.id}
+                            project={project.id}
+                          />
                           <Documents
                             workspace={active.id}
                             project={project.id}
@@ -312,6 +321,7 @@ export default function Home() {
             >
               {register ? "Already registered? Sign in" : "Create an account"}
             </button>
+            {!register && <Recovery />}
           </section>
         </div>
       )}
