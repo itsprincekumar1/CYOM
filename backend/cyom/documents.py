@@ -6,7 +6,7 @@ from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from .accounts import connection, current, guard, owned
-from .storage import MAX_BYTES, cipher, validate
+from .storage import MAX_BYTES, cipher, check_header
 
 router = APIRouter(
     prefix="/workspaces/{workspace_id}/projects/{project_id}/documents",
@@ -33,7 +33,7 @@ async def upload_body(request: Request, authorized=Depends(project)):
 @router.get("")
 def listing(pid=Depends(project), db=Depends(connection)):
     return db.execute(
-        """SELECT id,filename,size_bytes,created_at FROM documents
+        """SELECT id,filename,size_bytes,created_at,status FROM documents
            WHERE project_id=%s ORDER BY created_at DESC""", (pid,)
     ).fetchall()
 
@@ -42,20 +42,20 @@ def listing(pid=Depends(project), db=Depends(connection)):
 def upload(request: Request, response: Response, data=Depends(upload_body),
            pid=Depends(project), db=Depends(connection)):
     filename = unquote(request.headers.get("x-filename", "")).strip()
-    validate(filename, data)
+    check_header(filename, data)
     checksum = sha256(data).digest()
     doc_id = uuid4()
     encrypted = cipher().encrypt(doc_id.bytes + data)
     record = db.execute(
         """INSERT INTO documents(id,project_id,filename,size_bytes,checksum,ciphertext)
            VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (project_id,checksum) DO NOTHING
-           RETURNING id,filename,size_bytes,created_at""",
+           RETURNING id,filename,size_bytes,created_at,status""",
         (doc_id, pid, filename, len(data), checksum, encrypted)
     ).fetchone()
     if not record:
         response.status_code = 200
         record = db.execute(
-            """SELECT id,filename,size_bytes,created_at FROM documents
+            """SELECT id,filename,size_bytes,created_at,status FROM documents
                WHERE project_id=%s AND checksum=%s""", (pid, checksum)
         ).fetchone()
     return record
@@ -67,7 +67,7 @@ def grant(uid, pid, doc_id):
 
 @router.post("/{doc_id}/ticket")
 def ticket(doc_id: UUID, pid=Depends(project), user=Depends(current), db=Depends(connection)):
-    if not db.execute("SELECT id FROM documents WHERE id=%s AND project_id=%s",
+    if not db.execute("SELECT id FROM documents WHERE id=%s AND project_id=%s AND status IN ('ready','needs_ocr')",
                       (doc_id, pid)).fetchone():
         raise HTTPException(404, "Document not found.")
     return {"ticket": cipher().encrypt(grant(user["id"], pid, doc_id)).decode()}
@@ -83,7 +83,7 @@ def download(doc_id: UUID, request: Request, pid=Depends(project),
             raise InvalidToken
     except InvalidToken:
         raise HTTPException(403, "Download expired. Try again.") from None
-    row = db.execute("SELECT filename,ciphertext FROM documents WHERE id=%s AND project_id=%s",
+    row = db.execute("SELECT filename,ciphertext FROM documents WHERE id=%s AND project_id=%s AND status IN ('ready','needs_ocr')",
                      (doc_id, pid)).fetchone()
     if not row:
         raise HTTPException(404, "Document not found.")
@@ -98,3 +98,30 @@ def download(doc_id: UUID, request: Request, pid=Depends(project),
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
     })
+
+
+@router.post("/{doc_id}/retry")
+def retry(doc_id: UUID, pid=Depends(project), db=Depends(connection)):
+    if not db.execute("""UPDATE documents SET attempts=0, status='queued', due_at=now()
+                         WHERE id=%s AND project_id=%s AND status='failed'""",
+                      (doc_id, pid)).rowcount:
+        raise HTTPException(409, "Only failed documents can be retried.")
+    return {"status": "queued"}
+
+
+@router.get("/{doc_id}/pages")
+def pages(doc_id: UUID, pid=Depends(project), db=Depends(connection)):
+    rows = db.execute("""SELECT p.number,p.ciphertext FROM document_pages p
+                         JOIN documents d ON d.id=p.document_id
+                         WHERE d.id=%s AND d.project_id=%s AND d.status IN ('ready','needs_ocr')
+                         ORDER BY p.number""", (doc_id, pid)).fetchall()
+    if not rows:
+        raise HTTPException(404, "Text unavailable.")
+    key = cipher()
+    result = []
+    for row in rows:
+        raw = key.decrypt(bytes(row["ciphertext"]))
+        if raw[:20] != doc_id.bytes + row["number"].to_bytes(4, "big"):
+            raise HTTPException(503, "Text unavailable.")
+        result.append({"number": row["number"], "text": raw[20:].decode()})
+    return result

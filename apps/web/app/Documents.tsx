@@ -1,12 +1,34 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-type DocumentRow = { id: string; filename: string; size_bytes: number };
+type DocumentRow = { id: string; filename: string; size_bytes: number; status: string };
 
 export default function Documents({ workspace, project }: { workspace: string; project: string }) {
   const base = "/api/workspaces/" + workspace + "/projects/" + project + "/documents";
   const [rows, setRows] = useState<DocumentRow[]>([]);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
+
+  const [open, setOpen] = useState(false);
+  const [preview, setPreview] = useState<{id: string; pages: {number: number; text: string}[]}>();
+  const pending = rows.some(row => ["queued", "scanning", "extracting"].includes(row.status));
+
+  useEffect(() => {
+    if (!pending || busy || !open) return;
+    let stopped = false;
+    async function refresh() {
+      try {
+        const r = await fetch(base, { cache: "no-store" });
+        if (r.status === 401) window.location.reload();
+        if (!r.ok) throw new Error();
+        const next = await r.json();
+        if (!stopped) setRows(next);
+      } catch {
+        if (!stopped) setMessage("Status unavailable. Reconnecting...");
+      }
+    }
+    const timer = setInterval(refresh, 3000);
+    return () => { stopped = true; clearInterval(timer); };
+  }, [pending, busy, open, base]);
 
   async function request(path: string, options?: RequestInit) {
     const r = await fetch(base + path, { cache: "no-store", ...options });
@@ -62,6 +84,7 @@ export default function Documents({ workspace, project }: { workspace: string; p
   }
 
   return <details onToggle={e => {
+    setOpen(e.currentTarget.open);
     if (e.currentTarget.open && !busy) void run("Loading…", async () => {
       setRows(await (await request("")).json());
     });
@@ -80,9 +103,32 @@ export default function Documents({ workspace, project }: { workspace: string; p
       <button disabled={!!busy}>Upload files</button>
     </form>
     <small role="status">{busy || message}</small>
-    {rows.map(doc => <button key={doc.id} className="link" disabled={!!busy}
-      onClick={() => void run("Downloading…", () => download(doc))}>
-      Download {doc.filename} · {Math.ceil(doc.size_bytes / 1024)} KiB
-    </button>)}
+    {rows.map(doc => <article key={doc.id}>
+      <b>{doc.filename}</b> · {Math.ceil(doc.size_bytes / 1024)} KiB
+      <div role="status">{({
+        queued: "Queued for processing", scanning: "Scanning for malware...",
+        extracting: "Extracting text...", ready: "Text ready",
+        needs_ocr: "Some pages have no text. OCR is needed for scanned pages.",
+        quarantined: "Quarantined by scanner. Access blocked.",
+        failed: "Processing failed. Check the file and scanner before retrying.",
+      } as Record<string, string>)[doc.status]}</div>
+      {doc.status === "failed" && <button disabled={!!busy} onClick={() => void run("Retrying...", async () => {
+        await request("/" + doc.id + "/retry", {method: "POST", headers: {"X-CYOM": "1"}});
+        setRows(await (await request("")).json());
+      })}>Retry processing</button>}
+      {["ready", "needs_ocr"].includes(doc.status) && <>
+        <button className="link" disabled={!!busy} onClick={() => void run("Loading text...", async () => {
+          if (preview?.id === doc.id) return setPreview(undefined);
+          setPreview({id: doc.id, pages: await (await request("/" + doc.id + "/pages")).json()});
+        })}>{preview?.id === doc.id ? "Hide text" : "View extracted text"}</button>
+        {preview?.id === doc.id && <div className="preview">{preview.pages.map(page =>
+          <div key={page.number}><b>{doc.filename.toLowerCase().endsWith(".pdf") ? "Page" : "Section"} {page.number}</b>
+            <pre>{page.text || "No embedded text found."}</pre></div>
+        )}</div>}
+        <button className="link" disabled={!!busy} onClick={() => void run("Downloading...", () => download(doc))}>
+          Download original
+        </button>
+      </>}
+    </article>)}
   </details>;
 }

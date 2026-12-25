@@ -4,7 +4,7 @@ Initial review against [c4379a0](https://github.com/itsprincekumar1/CYOM/tree/c4
 
 Checked items have evidence in the repository. Open items are unfinished or unverified. The plan’s approval checkboxes record decisions. This checklist tracks delivery. Local configuration and live infrastructure are listed separately.
 
-**Next milestone:** scan uploads for malware and queue extraction jobs so students can review questions from their stored documents.
+**Next milestone:** add OCR for scanned pages and structure the extracted text into reviewable questions.
 
 ## 1. Foundation
 
@@ -48,20 +48,25 @@ Evidence in the [web interface](apps/web/app/page.tsx), [account API](backend/cy
 
 - [x] Build the student dashboard and create projects inside a workspace.
 - [x] Store projects and document metadata with workspace ownership.
-- [ ] Store pages, jobs and processing status.
+- [x] Store pages, jobs and processing status.
 - [ ] Set upload size, page and file-count limits using representative papers.
 - [x] Support single and multi-file PDF and DOCX uploads.
 - [ ] Resolve legacy DOC and source-image support. The broader MVP lists both, while section 14B explicitly approves PDF and DOCX.
 - [x] Check PDF and DOCX structure, reject oversized files and deduplicate retries per project.
-- [ ] Scan files for malware and quarantine suspicious uploads.
+- [x] Scan files for malware and quarantine suspicious uploads.
 - [x] Store originals privately with encryption and short-lived signed access. See [storage](backend/cyom/storage.py), [document API](backend/cyom/documents.py) and [upload interface](apps/web/app/Documents.tsx).
-- [ ] Queue extraction jobs with timeouts, bounded retries and handling for repeatedly failed jobs.
-- [ ] Show progress, failures and retry controls. Resume from checkpoints without requiring another upload.
+- [x] Queue extraction jobs with timeouts, bounded retries and handling for repeatedly failed jobs.
+- [x] Show progress, failures and retry controls. Resume from checkpoints without requiring another upload.
+
+See the [scanner](backend/cyom/scan.py), [job processor](backend/cyom/processor.py), [extractor](backend/cyom/extract.py) and [tests](backend/tests/test_accounts.py).
 
 ## 2. Extraction and question bank
 
-- [ ] Convert supported documents into pages and normalized text, preserving original locations.
-- [ ] Extract digital PDF text and run OCR on scanned pages and images.
+- [x] Normalize embedded text and retain PDF page numbers and DOCX sections separated by explicit page breaks.
+- [ ] Resolve rendered DOCX pagination and detailed source coordinates.
+- [x] Extract digital PDF text and DOCX body text in the background and show a private text preview.
+- [x] Flag pages with no embedded text for review.
+- [ ] Run OCR on scanned pages and images.
 - [ ] Detect columns, tables, diagrams, equations, sections and answer-key regions.
 - [ ] Parse question numbers, subparts, options, marks and answer keys into structured records.
 - [ ] Link each question to its document, page and source location and preserve that relationship across edits.

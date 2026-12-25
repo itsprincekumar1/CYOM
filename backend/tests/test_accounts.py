@@ -127,6 +127,8 @@ def test_documents(database, monkeypatch):
     from pypdf import PdfWriter
 
 
+    from cyom import processor
+    monkeypatch.setattr(processor, "scan", lambda *_: True)
     key = Fernet.generate_key()
     monkeypatch.setenv("CYOM_STORAGE_KEY", key.decode())
     a, b = client(), client()
@@ -143,7 +145,7 @@ def test_documents(database, monkeypatch):
     word = BytesIO()
     with ZipFile(word, "w") as archive:
         archive.writestr("[Content_Types].xml", '<Types><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
-        archive.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>')
+        archive.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Physics</w:t></w:r></w:p></w:body></w:document>')
 
     assert client().get(path).status_code == 401
     assert b.get(path).status_code == 404
@@ -154,6 +156,11 @@ def test_documents(database, monkeypatch):
         assert result.status_code == 201
         assert a.post(path, **args).json() == result.json()
         doc = path + "/" + result.json()["id"]
+        assert a.post(doc + "/ticket").status_code == 404
+        assert processor.run_once()
+        pages = a.get(doc + "/pages").json()
+        assert pages[0]["text"] == ("Physics" if name.endswith(".docx") else "")
+        assert b.get(doc + "/pages").status_code == 404
         assert b.post(doc + "/ticket").status_code == 404
         ticket = a.post(doc + "/ticket").json()["ticket"]
         headers = {"X-Ticket": ticket}
@@ -173,3 +180,35 @@ def test_documents(database, monkeypatch):
         assert a.post(path, headers={"X-Filename": name}, content=b"junk").status_code == 415
     monkeypatch.setattr("cyom.documents.MAX_BYTES", 2)
     assert a.post(path, **args).status_code == 413
+
+
+def test_scan_failure_retry_and_quarantine(database, monkeypatch):
+    from cryptography.fernet import Fernet
+    from cyom import processor
+
+    monkeypatch.setenv("CYOM_STORAGE_KEY", Fernet.generate_key().decode())
+    a = client()
+    a.post("/auth/register", json={"email": "scan@example.org", "password": "only for scan tests"})
+    path = "/workspaces/" + a.get("/workspaces").json()[0]["id"] + "/projects"
+    path += "/" + a.post(path, json={"name": "Science"}).json()["id"] + "/documents"
+    row = a.post(path, headers={"X-Filename": "paper.pdf"}, content=b"%PDF-test").json()
+    doc = path + "/" + row["id"]
+
+    def unavailable(*args):
+        raise TimeoutError()
+
+    monkeypatch.setattr(processor, "scan", unavailable)
+    for _ in range(3):
+        with psycopg.connect(accounts.DATABASE_URL) as db:
+            db.execute("UPDATE documents SET due_at=now()")
+        assert processor.run_once()
+    assert a.get(path).json()[0]["status"] == "failed"
+    assert not processor.run_once()
+    assert a.post(doc + "/ticket").status_code == 404
+    assert a.post(doc + "/retry").is_success
+    monkeypatch.setattr(processor, "scan", lambda *_: False)
+    assert processor.run_once()
+    assert a.get(path).json()[0]["status"] == "quarantined"
+    assert a.post(doc + "/retry").status_code == 409
+    assert a.get(doc + "/pages").status_code == 404
+    assert a.post(doc + "/ticket").status_code == 404

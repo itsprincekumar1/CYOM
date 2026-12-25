@@ -45,10 +45,17 @@ def valid_docx(data):
         return root.tag == ns + "document" and root.find(ns + "body") is not None
 
 
-def validate(filename, data):
+def check_header(filename, data):
     if (not filename or len(filename) > 180 or any(
             c in "/\\:" or ord(c) < 32 for c in filename)):
         raise HTTPException(400, "Choose a valid filename of at most 180 characters.")
+    if not ((filename.lower().endswith(".pdf") and data.startswith(b"%PDF-")) or
+            (filename.lower().endswith(".docx") and data.startswith(b"PK"))):
+        raise HTTPException(415, "Choose a PDF or DOCX file.")
+
+
+def validate(filename, data):
+    check_header(filename, data)
     try:
         if filename.lower().endswith(".pdf") and data.startswith(b"%PDF-"):
             pdf = PdfReader(BytesIO(data), strict=True)

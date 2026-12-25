@@ -2,7 +2,7 @@
 
 CYOM is a planned web app for students who want to turn past exam papers and study materials into timed practice tests. Students will be able to check extracted questions, build a mock exam, and trace each question back to the material they uploaded.
 
-**Project status — Student accounts and workspaces.** Register, sign in, and create projects in private workspaces locally. Uploads, exams, and scoring are still planned.
+**Project status — Private document processing.** Students can create workspaces and projects, upload PDFs and DOCX files, and review extracted text after scanning. See the [implementation checklist](IMPLEMENTATION_CHECKLIST.md).
 
 [Product and engineering plan](Create-Your-Own-Mock-Plan.md) · [AWS setup guide](AWS-Before-Development-Guide.md) · [Development roadmap](#development-roadmap)
 
@@ -38,10 +38,12 @@ Open [API docs](http://127.0.0.1:8000/docs). [Health](http://127.0.0.1:8000/heal
 In another terminal, change to `backend`, activate the same virtual environment, and run:
 
 ```sh
-python -m celery -A cyom.worker:app worker --pool=solo --loglevel=INFO
+python -m cyom.processor
 ```
 
-The worker shares the API configuration and registers a diagnostic task called `cyom.ping`. Document processing is still planned.
+Use the same database and storage key as the API. Apply migrations before starting either service. The worker polls PostgreSQL every two seconds. Existing uploads enter the queue on migration. Celery is optional for the diagnostic task and does not process these jobs.
+
+On Windows, keep an active AMSI antivirus provider such as Microsoft Defender. Other hosts require `clamscan` on PATH with current ClamAV signatures. Check your provider’s data sharing settings before processing private documents.
 
 ### 4. Start the web app
 
@@ -70,7 +72,9 @@ The local API encrypts original file bytes with Fernet before storing them in Po
 
 The API uses `CYOM_STORAGE_KEY` if supplied. Otherwise it creates `~/.cyom/storage.key` under the server user's home directory on first use. **Back up the key separately from the database.** Losing or replacing it makes previous uploads unreadable. Use a shared, secret-managed Fernet key for multiple API instances. Never commit it.
 
-Only use trusted test files locally. Format checks do not scan for malware. Quarantine, malware scanning and the planned S3 deployment are outstanding.
+Open **Private documents** to follow each file. Originals stay inaccessible while queued, scanning or extracting. A scanner detection quarantines the upload. Scanner errors block access. Each scan and extraction subprocess has a 65-second timeout. Jobs retry up to three total attempts. After that, choose **Retry processing** to resume from the last successful scan. Quarantined files cannot be retried from the dashboard.
+
+**View extracted text** shows encrypted-at-rest text by PDF page or DOCX section. DOCX sections follow explicit page breaks, not printed pagination. The worker handles at most 500 pages or sections and two million characters per document. Blank pages are flagged for possible OCR. OCR, layout analysis and question parsing are pending. The worker runs locally without OS sandboxing, so use trusted test files during development.
 
 ### Checks
 

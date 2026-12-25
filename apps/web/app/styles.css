@@ -32,3 +32,6 @@ details { margin-top: 2rem; border-top: 1px solid #ccd3ca; padding-top: 1rem; }
 summary { cursor: pointer; color: #087056; font-weight: 600; }
 .projects details { margin-top: .75rem; border: none; padding: 0; }
 .projects .link { margin-top: .5rem; overflow-wrap: anywhere; }
+.projects article { margin-top: 1rem; border-top: 1px solid #ccd3ca; padding: .8rem 0; }
+.preview { max-height: 24rem; overflow: auto; background: #f7f6ef; padding: 1rem; }
+.preview pre { white-space: pre-wrap; font: inherit; }
