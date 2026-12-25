@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 
+type Part = {label: string; text: string};
+type Question = {
+  number: string; text: string; section: string; page: number; line: number;
+  marks: number | null; options: Part[]; subparts: Part[]; answer: string | null;
+};
 type DocumentRow = { id: string; filename: string; size_bytes: number; status: string };
 
 export default function Documents({ workspace, project }: { workspace: string; project: string }) {
@@ -9,7 +14,7 @@ export default function Documents({ workspace, project }: { workspace: string; p
   const [message, setMessage] = useState("");
 
   const [open, setOpen] = useState(false);
-  const [preview, setPreview] = useState<{id: string; pages: {number: number; text: string}[]}>();
+  const [preview, setPreview] = useState<{id: string; questions: Question[]; pages: {number: number; text: string; confidence: number | null}[]}>();
   const pending = rows.some(row => ["queued", "scanning", "extracting"].includes(row.status));
 
   useEffect(() => {
@@ -107,8 +112,8 @@ export default function Documents({ workspace, project }: { workspace: string; p
       <b>{doc.filename}</b> · {Math.ceil(doc.size_bytes / 1024)} KiB
       <div role="status">{({
         queued: "Queued for processing", scanning: "Scanning for malware...",
-        extracting: "Extracting text...", ready: "Text ready",
-        needs_ocr: "Some pages have no text. OCR is needed for scanned pages.",
+        extracting: "Reading text and questions...", ready: "Text ready",
+        needs_ocr: "Some pages are still unreadable after processing.",
         quarantined: "Quarantined by scanner. Access blocked.",
         failed: "Processing failed. Check the file and scanner before retrying.",
       } as Record<string, string>)[doc.status]}</div>
@@ -119,12 +124,29 @@ export default function Documents({ workspace, project }: { workspace: string; p
       {["ready", "needs_ocr"].includes(doc.status) && <>
         <button className="link" disabled={!!busy} onClick={() => void run("Loading text...", async () => {
           if (preview?.id === doc.id) return setPreview(undefined);
-          setPreview({id: doc.id, pages: await (await request("/" + doc.id + "/pages")).json()});
-        })}>{preview?.id === doc.id ? "Hide text" : "View extracted text"}</button>
-        {preview?.id === doc.id && <div className="preview">{preview.pages.map(page =>
-          <div key={page.number}><b>{doc.filename.toLowerCase().endsWith(".pdf") ? "Page" : "Section"} {page.number}</b>
-            <pre>{page.text || "No embedded text found."}</pre></div>
-        )}</div>}
+          const pages = await (await request("/" + doc.id + "/pages")).json();
+          const questions = await (await request("/" + doc.id + "/questions")).json();
+          setPreview({id: doc.id, pages, questions});
+        })}>{preview?.id === doc.id ? "Hide review" : "Review text and questions"}</button>
+        {preview?.id === doc.id && <div className="preview">
+          <h4>{preview.questions.length} questions detected</h4>
+          <small>Check the draft against the source. OCR scores describe text recognition only.</small>
+          {preview.pages.map(page => <div key={page.number}>
+            <h4>{doc.filename.toLowerCase().endsWith(".pdf") ? "Page" : "Section"} {page.number}
+              {page.confidence !== null && " · OCR " + page.confidence + "%"}</h4>
+            {(!page.text || (page.confidence !== null && page.confidence < 80)) &&
+              <b>Review needed</b>}
+            <pre>{page.text || "No readable text found."}</pre>
+            {preview.questions.filter(q => q.page === page.number).map(q =>
+              <article key={q.line}>
+                <small>{q.section} · Line {q.line}{q.marks !== null && " · " + q.marks + " marks"}</small>
+                <div><b>{q.number}. </b>{q.text || "Check missing question text"}</div>
+                {[...q.subparts, ...q.options].map((part, i) =>
+                  <div key={i}>({part.label}) {part.text}</div>)}
+                <small>{q.answer ? "Answer: " + q.answer : "No answer detected"}</small>
+              </article>)}
+          </div>)}
+        </div>}
         <button className="link" disabled={!!busy} onClick={() => void run("Downloading...", () => download(doc))}>
           Download original
         </button>

@@ -24,7 +24,7 @@ def claim():
                       WHERE due_at <= now() AND attempts >= 3""")
         return db.execute("""
             UPDATE documents SET attempts=attempts+1, lease=gen_random_uuid(),
-                due_at=now()+interval '3 minutes',
+                due_at=now()+interval '12 minutes',
                 status=CASE WHEN scanned_at IS NULL THEN 'scanning' ELSE 'extracting' END
             WHERE id=(SELECT id FROM documents WHERE due_at <= now()
                       ORDER BY due_at FOR UPDATE SKIP LOCKED LIMIT 1)
@@ -34,7 +34,7 @@ def claim():
 
 def invoke(module, data, suffix):
     return subprocess.run([sys.executable, "-m", "cyom." + module, suffix],
-                          input=data, capture_output=True, timeout=65)
+                          input=data, capture_output=True, timeout=600 if module == 'extract' else 65)
 
 
 def scan(data, suffix):
@@ -66,16 +66,23 @@ def process(job):
 
     result = invoke("extract", data, suffix)
     result.check_returncode()
-    pages = json.loads(result.stdout)
-    status = "needs_ocr" if not all(pages) else "ready"
+    payload = json.loads(result.stdout)
+    pages = payload["pages"]
+    status = "needs_ocr" if not all(p["text"] for p in pages) else "ready"
     with connect() as db:
         if not db.execute("""UPDATE documents SET status=%s,due_at=NULL,lease=NULL
                              WHERE id=%s AND lease=%s""", (status, *match)).rowcount:
             return
+        db.execute("DELETE FROM document_pages WHERE document_id=%s", (doc,))
         with db.cursor() as cur:
-            cur.executemany("INSERT INTO document_pages VALUES (%s,%s,%s)", [
-                (doc, i, key.encrypt(doc.bytes + i.to_bytes(4, "big") + text.encode()))
-                for i, text in enumerate(pages, 1)
+            cur.executemany("INSERT INTO document_pages VALUES (%s,%s,%s,%s)", [
+                (doc, i, key.encrypt(doc.bytes + i.to_bytes(4, "big") + page["text"].encode()),
+                 page["confidence"]) for i, page in enumerate(pages, 1)
+            ])
+            cur.executemany("INSERT INTO extracted_questions VALUES (%s,%s,%s,%s)", [
+                (doc, q["page"], i, key.encrypt(b"question:" + doc.bytes + i.to_bytes(4, "big")
+                                              + json.dumps(q).encode()))
+                for i, q in enumerate(payload["questions"], 1)
             ])
 
 

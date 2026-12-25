@@ -145,7 +145,7 @@ def test_documents(database, monkeypatch):
     word = BytesIO()
     with ZipFile(word, "w") as archive:
         archive.writestr("[Content_Types].xml", '<Types><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
-        archive.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Physics</w:t></w:r></w:p></w:body></w:document>')
+        archive.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>1. Physics</w:t></w:r></w:p></w:body></w:document>')
 
     assert client().get(path).status_code == 401
     assert b.get(path).status_code == 404
@@ -159,8 +159,14 @@ def test_documents(database, monkeypatch):
         assert a.post(doc + "/ticket").status_code == 404
         assert processor.run_once()
         pages = a.get(doc + "/pages").json()
-        assert pages[0]["text"] == ("Physics" if name.endswith(".docx") else "")
+        assert pages[0]["text"] == ("1. Physics" if name.endswith(".docx") else "")
         assert b.get(doc + "/pages").status_code == 404
+        assert b.get(doc + "/questions").status_code == 404
+        questions = a.get(doc + "/questions").json()
+        if name.endswith(".docx"):
+            assert questions[0]["text"] == "Physics"
+        else:
+            assert questions == []
         assert b.post(doc + "/ticket").status_code == 404
         ticket = a.post(doc + "/ticket").json()["ticket"]
         headers = {"X-Ticket": ticket}

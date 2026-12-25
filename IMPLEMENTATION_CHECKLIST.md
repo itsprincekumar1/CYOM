@@ -4,7 +4,7 @@ Initial review against [c4379a0](https://github.com/itsprincekumar1/CYOM/tree/c4
 
 Checked items have evidence in the repository. Open items are unfinished or unverified. The plan’s approval checkboxes record decisions. This checklist tracks delivery. Local configuration and live infrastructure are listed separately.
 
-**Next milestone:** add OCR for scanned pages and structure the extracted text into reviewable questions.
+**Next milestone:** let students correct and confirm draft questions and preserve source references across edits.
 
 ## 1. Foundation
 
@@ -62,14 +62,18 @@ See the [scanner](backend/cyom/scan.py), [job processor](backend/cyom/processor.
 
 ## 2. Extraction and question bank
 
+See [OCR](backend/cyom/ocr.py), [numbered question parsing](backend/cyom/questions.py) and [sample tests](backend/tests/test_extraction.py). The current parser targets common single-column papers. Review drafts before use.
+
 - [x] Normalize embedded text and retain PDF page numbers and DOCX sections separated by explicit page breaks.
 - [ ] Resolve rendered DOCX pagination and detailed source coordinates.
 - [x] Extract digital PDF text and DOCX body text in the background and show a private text preview.
 - [x] Flag pages with no embedded text for review.
-- [ ] Run OCR on scanned pages and images.
+- [x] Run local English OCR on scanned PDF pages and embedded DOCX raster images.
+- [x] Show OCR confidence and flag low-confidence text for review.
 - [ ] Detect columns, tables, diagrams, equations, sections and answer-key regions.
-- [ ] Parse question numbers, subparts, options, marks and answer keys into structured records.
-- [ ] Link each question to its document, page and source location and preserve that relationship across edits.
+- [x] Parse question numbers, subparts, options, marks and answer keys into structured records.
+- [x] Store encrypted draft questions with document, page or DOCX section, and starting line references.
+- [ ] Preserve source references across edits.
 - [ ] Show source and extraction side by side with confidence and unresolved items.
 - [ ] Let students correct parsing errors, confirm questions and reprocess selected material.
 - [ ] Deduplicate questions and tag subject, topic, chapter, format and difficulty.

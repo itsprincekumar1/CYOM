@@ -1,3 +1,4 @@
+import json
 from hashlib import sha256
 from urllib.parse import quote, unquote
 from uuid import UUID, uuid4
@@ -111,7 +112,7 @@ def retry(doc_id: UUID, pid=Depends(project), db=Depends(connection)):
 
 @router.get("/{doc_id}/pages")
 def pages(doc_id: UUID, pid=Depends(project), db=Depends(connection)):
-    rows = db.execute("""SELECT p.number,p.ciphertext FROM document_pages p
+    rows = db.execute("""SELECT p.number,p.ciphertext,p.ocr_confidence FROM document_pages p
                          JOIN documents d ON d.id=p.document_id
                          WHERE d.id=%s AND d.project_id=%s AND d.status IN ('ready','needs_ocr')
                          ORDER BY p.number""", (doc_id, pid)).fetchall()
@@ -123,5 +124,22 @@ def pages(doc_id: UUID, pid=Depends(project), db=Depends(connection)):
         raw = key.decrypt(bytes(row["ciphertext"]))
         if raw[:20] != doc_id.bytes + row["number"].to_bytes(4, "big"):
             raise HTTPException(503, "Text unavailable.")
-        result.append({"number": row["number"], "text": raw[20:].decode()})
+        result.append({"number": row["number"], "text": raw[20:].decode(), "confidence": row["ocr_confidence"]})
+    return result
+
+
+@router.get("/{doc_id}/questions")
+def questions(doc_id: UUID, pid=Depends(project), db=Depends(connection)):
+    if not db.execute("""SELECT id FROM documents WHERE id=%s AND project_id=%s
+                         AND status IN ('ready','needs_ocr')""", (doc_id, pid)).fetchone():
+        raise HTTPException(404, "Questions unavailable.")
+    key = cipher()
+    result = []
+    for row in db.execute("""SELECT ordinal,ciphertext FROM extracted_questions
+                             WHERE document_id=%s ORDER BY ordinal""", (doc_id,)):
+        raw = key.decrypt(bytes(row["ciphertext"]))
+        prefix = b"question:" + doc_id.bytes + row["ordinal"].to_bytes(4, "big")
+        if not raw.startswith(prefix):
+            raise HTTPException(503, "Question unavailable.")
+        result.append(json.loads(raw[len(prefix):]))
     return result

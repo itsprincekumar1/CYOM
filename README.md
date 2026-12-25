@@ -2,7 +2,7 @@
 
 CYOM is a planned web app for students who want to turn past exam papers and study materials into timed practice tests. Students will be able to check extracted questions, build a mock exam, and trace each question back to the material they uploaded.
 
-**Project status — Private document processing.** Students can create workspaces and projects, upload PDFs and DOCX files, and review extracted text after scanning. See the [implementation checklist](IMPLEMENTATION_CHECKLIST.md).
+**Project status — Private document processing.** Students can create workspaces and projects, upload PDFs and DOCX files, and review extracted text and numbered questions after malware scanning and local English OCR. See the [implementation checklist](IMPLEMENTATION_CHECKLIST.md).
 
 [Product and engineering plan](Create-Your-Own-Mock-Plan.md) · [AWS setup guide](AWS-Before-Development-Guide.md) · [Development roadmap](#development-roadmap)
 
@@ -27,6 +27,7 @@ python -m venv .venv
 .venv/Scripts/Activate.ps1
 # On macOS or Linux use: source .venv/bin/activate
 python -m pip install -r requirements.txt
+npm ci
 python -m cyom.migrate
 python -m uvicorn cyom.api:app --reload
 ```
@@ -72,9 +73,22 @@ The local API encrypts original file bytes with Fernet before storing them in Po
 
 The API uses `CYOM_STORAGE_KEY` if supplied. Otherwise it creates `~/.cyom/storage.key` under the server user's home directory on first use. **Back up the key separately from the database.** Losing or replacing it makes previous uploads unreadable. Use a shared, secret-managed Fernet key for multiple API instances. Never commit it.
 
-Open **Private documents** to follow each file. Originals stay inaccessible while queued, scanning or extracting. A scanner detection quarantines the upload. Scanner errors block access. Each scan and extraction subprocess has a 65-second timeout. Jobs retry up to three total attempts. After that, choose **Retry processing** to resume from the last successful scan. Quarantined files cannot be retried from the dashboard.
+Open **Private documents** to follow each file. Originals stay inaccessible while queued, scanning or extracting. A scanner detection quarantines the upload. Scanner errors block access. Scans time out after 65 seconds, OCR after 40 seconds per image, and extraction after 10 minutes per document. Jobs retry up to three total attempts. After that, choose **Retry processing** to resume from the last successful scan. Quarantined files cannot be retried from the dashboard.
 
-**View extracted text** shows encrypted-at-rest text by PDF page or DOCX section. DOCX sections follow explicit page breaks, not printed pagination. The worker handles at most 500 pages or sections and two million characters per document. Blank pages are flagged for possible OCR. OCR, layout analysis and question parsing are pending. The worker runs locally without OS sandboxing, so use trusted test files during development.
+**Review text and questions** shows text and draft questions by PDF page or DOCX section. Both are encrypted at rest. DOCX sections follow explicit page breaks, not printed pagination. The worker handles at most 500 pages or sections and two million characters per document. Run `npm ci` in `backend` as well as `apps/web`. The processor uses PDFium and Tesseract.js with locally installed English language data. No cloud OCR credentials are required. Migration 005 queues previously processed documents for automatic reprocessing.
+
+Image-only PDF pages, pages with a short header and an image, and embedded DOCX raster images are candidates for OCR. Confidence is a recognition score, not a measure of answer correctness. Low scores and unreadable pages are flagged. Standalone image uploads, handwriting, multilingual recognition, complex layouts and equation reconstruction are outside this implementation.
+
+The [parser](backend/cyom/questions.py) recognizes numbered prompts, uppercase choices, lowercase subparts, trailing marks and inline or separate answer keys. For example:
+
+```text
+1. Which number is even? [2 marks]
+(A) 1
+(B) 2
+Answer key: 1-B
+```
+
+Open a project's private documents and choose **Review text and questions**. Check the page and line for each draft. Unnumbered prompts or unconventional layouts may be missed. Editing and confirmation are pending. The worker runs locally without OS sandboxing, so use trusted test files during development.
 
 ### Checks
 
