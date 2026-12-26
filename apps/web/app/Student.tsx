@@ -1,3 +1,4 @@
+import Library from "./Library";
 import History from "./History";
 import { useEffect, useState } from "react";
 import { api } from "./client";
@@ -436,7 +437,9 @@ export default function Student() {
           ))}
         </>
       )}
-      {tab === "Mock Tests" && <p>No reviewed papers are available yet.</p>}
+      {tab === "Mock Tests" && (
+        <Library board={p.board} grade={p.grade} start={start} />
+      )}
       {["Performance", "Results"].includes(tab) && (
         <History charts={tab === "Performance"} />
       )}

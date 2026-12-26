@@ -53,6 +53,18 @@ def export(user=Depends(authenticate), db=Depends(connection)):
 
         write("student", user)
         write(
+            "profile",
+            db.execute(
+                "SELECT details,guardian_approved_at FROM student_profiles WHERE student_id=%s", (user["id"],)
+            ).fetchone(),
+        )
+        write(
+            "history",
+            db.execute(
+                "SELECT id,started,finished,state,result FROM sittings WHERE student_id=%s", (user["id"],)
+            ).fetchall(),
+        )
+        write(
             "activity",
             db.execute(
                 "SELECT action,resource,created_at FROM audit_events WHERE student_id=%s", (user["id"],)

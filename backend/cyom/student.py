@@ -263,3 +263,31 @@ def history(user=Depends(ready), db=Depends(connection)):
     WHERE s.student_id=%s ORDER BY started DESC""",
         (user["id"],),
     ).fetchall()
+
+
+@router.post("/retry/{sid}/{kind}")
+def retry(sid: UUID, kind: Literal["incorrect", "unanswered"], user=Depends(ready), db=Depends(connection)):
+    import math
+
+    from .papers import read, seal
+
+    row = db.execute(
+        """SELECT s.result,p.project_id,p.snapshot FROM sittings s JOIN papers p ON p.id=s.paper_id
+    WHERE s.id=%s AND s.student_id=%s AND s.state='graded'""",
+        (sid, user["id"]),
+    ).fetchone()
+    if not row:
+        raise HTTPException(404, "Result unavailable.")
+    questions = [
+        q for q, m in zip(read(row["snapshot"]), row["result"]["items"], strict=True) if m["status"] == kind
+    ]
+    if not questions:
+        raise HTTPException(422, "No matching questions.")
+    secrets.SystemRandom().shuffle(questions)
+    questions.sort(key=lambda q: (q["section"], q["marks"]))
+    total = sum(q["marks"] for q in questions)
+    return db.execute(
+        """INSERT INTO papers(project_id,snapshot,minutes,marks,question_count)
+    VALUES (%s,%s,%s,%s,%s) RETURNING id""",
+        (row["project_id"], seal(questions), min(180, math.ceil(total * 2.25)), total, len(questions)),
+    ).fetchone()

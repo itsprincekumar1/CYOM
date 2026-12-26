@@ -1,3 +1,7 @@
+# CYOM student redevelopment
+
+This branch is under development. Start with the [student specification](STUDENT.md) and [release checklist](IMPLEMENTATION_CHECKLIST.md). The older workspace walkthrough below describes the legacy implementation.
+
 # Create Your Own Mock (CYOM)
 
 CYOM is a planned web app for students who want to turn past exam papers and study materials into timed practice tests. Students will be able to check extracted questions, build a mock exam, and trace each question back to the material they uploaded.
@@ -168,3 +172,4 @@ For early development, the guide recommends running PostgreSQL and Redis locally
 5. **Scoring and beta** — Deliver topic-level results, verify account isolation and recovery from failures, and test with students.
 
 See the [MVP acceptance criteria](Create-Your-Own-Mock-Plan.md#11-mvp-acceptance-criteria) for the checks that will determine release readiness.
+

@@ -1,3 +1,4 @@
+import Scanner from "./Scanner";
 import { useState, useEffect } from "react";
 import { api } from "./client";
 type Part = { label: string; text: string };
@@ -167,7 +168,18 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
             ) : s.state === "upload" ? (
               <section>
                 <h2>Submit your answer sheet</h2>
-                <p>Include every page in order in one PDF, up to 20 MiB.</p>
+                <p>
+                  Include every page in order in one PDF, up to 30 pages and 20
+                  MiB.
+                </p>
+                <Scanner
+                  submit={async (file) => {
+                    await api("/student/submit/" + s.id, file);
+                    if (document.fullscreenElement)
+                      await document.exitFullscreen();
+                    close();
+                  }}
+                />
                 <input
                   type="file"
                   accept=".pdf"

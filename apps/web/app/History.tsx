@@ -54,6 +54,31 @@ export default function History({ charts }: { charts: boolean }) {
           <small>
             {streak} day streak · {graded.length} graded exams
           </small>
+          <p>
+            {graded.length * 50} XP ·{" "}
+            {graded.length >= 10
+              ? "Exam regular"
+              : graded.length
+                ? "First finish"
+                : "Complete your first exam to earn a badge"}
+          </p>
+          <details>
+            <summary>Demo streak leaderboard · fictional entries</summary>
+            <ol>
+              {[
+                ["Sky", 12],
+                ["Nova", 8],
+                ["Ash", 3],
+                ["You", streak],
+              ]
+                .sort((a, b) => Number(b[1]) - Number(a[1]))
+                .map(([name, n]) => (
+                  <li key={name}>
+                    {name} · {n} days
+                  </li>
+                ))}
+            </ol>
+          </details>
           {graded.map((x) => (
             <p key={x.id}>
               {x.name} · {new Date(x.started).toLocaleDateString()}{" "}
@@ -77,6 +102,20 @@ export default function History({ charts }: { charts: boolean }) {
                 {x.subject} · {new Date(x.started).toLocaleString()}
               </small>
               <h2>{x.name}</h2>
+              {["incorrect", "unanswered"]
+                .filter((k) => count(k) > 0)
+                .map((k) => (
+                  <button
+                    key={k}
+                    onClick={() =>
+                      api("/student/retry/" + x.id + "/" + k, {})
+                        .then(() => fail("Paper saved in My Exams."))
+                        .catch((e) => fail(e.message))
+                    }
+                  >
+                    Retry {k}
+                  </button>
+                ))}
               {x.state === "terminated" ? (
                 "Caught Cheating · 0 marks"
               ) : x.state === "submitted" ? (
