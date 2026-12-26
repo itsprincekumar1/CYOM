@@ -19,6 +19,7 @@ from .projects import router as projects_router
 def sweep():
     with psycopg.connect(accounts.DATABASE_URL, row_factory=dict_row, connect_timeout=3) as db:
         practice.expire(db)
+        student.expire(db)
         for table in ["sessions", "auth_limits", "email_actions"]:
             from psycopg import sql
 
@@ -88,4 +89,3 @@ async def duplicate(request, exc):
 @app.exception_handler(psycopg.OperationalError)
 async def unavailable(request, exc):
     return problem(request, 503, "Database unavailable.")
-

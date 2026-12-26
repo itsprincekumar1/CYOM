@@ -79,4 +79,3 @@ def validate(filename, data):
         # Parser exceptions may include private document contents.
         pass
     raise HTTPException(415, "Choose a readable, unencrypted PDF or DOCX file.")
-

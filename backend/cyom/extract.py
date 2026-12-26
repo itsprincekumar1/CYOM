@@ -34,7 +34,7 @@ def extract(data, suffix, selected=None):
     from .render import pagination
 
     return {
-        "rendered":pagination(data) if suffix=="docx" and not selected else None,
+        "rendered": pagination(data) if suffix == "docx" and not selected else None,
         "layout": inspect(data, suffix, pages, selected),
         "pages": pages,
         "questions": [] if selected else parse(pages),

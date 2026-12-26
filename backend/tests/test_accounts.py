@@ -549,3 +549,79 @@ def test_exam_journey(database, monkeypatch):
     assert a.post("/account/delete", json=creds).is_success
     assert a.get("/auth/me").status_code == 401
     assert b.get("/auth/me").is_success
+
+
+def test_student_paper(database, monkeypatch):
+    import json
+    from subprocess import CompletedProcess
+
+    from cryptography.fernet import Fernet
+
+    from cyom import mail, processor
+    from cyom.questions import parse
+
+    monkeypatch.setenv("CYOM_STORAGE_KEY", Fernet.generate_key().decode())
+    monkeypatch.setenv("CYOM_LOCAL_MAIL", "1")
+    sent = {}
+    monkeypatch.setattr(mail, "deliver", lambda email, purpose, code: sent.update({purpose: code}))
+    a, b = client(), client()
+    creds = {"email": "new@example.org", "password": "a test password long enough"}
+    assert a.post("/auth/register", json=creds).is_success
+    assert b.post("/auth/login", json=creds).is_success
+    assert a.get("/auth/me").status_code == 401
+    assert b.get("/student/profile").status_code == 403
+    assert b.post("/auth/verification").is_success
+    assert b.post("/auth/verify", json={"code": sent["verify"]}).is_success
+    info = dict(
+        name="Sam",
+        grade=9,
+        board="UP",
+        language="Hindi",
+        subjects=["Mathematics"],
+        minutes=30,
+        dob="2013-01-01",
+        guardian="parent@example.org",
+    )
+    assert b.post("/student/profile", json=info).status_code == 403
+    assert b.post("/student/guardian", json={"email": info["guardian"]}).is_success
+    assert b.post("/student/profile", json=dict(info, code=sent["guardian"])).is_success
+    path = "/student/collections"
+    cid = b.post(path, json={"name": "Terms", "subject": "Mathematics"}).json()["id"]
+    base = path + "/" + cid
+
+    def simulate(*args):
+        pages = [
+            {
+                "text": "1. Find x if x+1=3 [2 marks]\n2. Find x if x+5=8 [2 marks]\nAnswer: 3",
+                "confidence": None,
+            }
+        ]
+        return CompletedProcess([], 0, json.dumps({"pages": pages, "questions": parse(pages)}))
+
+    monkeypatch.setattr(processor, "scan", lambda *_: True)
+    monkeypatch.setattr(processor, "invoke", simulate)
+    assert b.post(base + "/upload", headers={"X-Filename": "exam.pdf"}, content=b"%PDF-example").is_success
+    assert processor.run_once()
+    pid = b.post(base + "/generate").json()["id"]
+    assert b.get(path).json()[0]["question_count"] == 1
+    assert not b.get(path).json()[0]["files"]
+    assert b.post(base + "/generate").is_success
+    start = "/student/papers/" + pid + "/start"
+    sitting = b.post(start).json()
+    assert "answer" not in sitting["questions"][0]
+    assert b.post(start).status_code == 409
+    action = "/student/sittings/" + sitting["id"]
+    for i in (1, 2):
+        assert b.post(action + "/exit").json()["exits"] == i
+    assert b.post(action + "/exit").json()["state"] == "closed"
+    assert b.get("/student/history").json()[0]["state"] == "terminated"
+    sid = b.post(start).json()["id"]
+    assert b.post("/student/sittings/" + sid + "/tab").json()["state"] == "closed"
+    assert b.post(start).is_success
+    with psycopg.connect(accounts.DATABASE_URL) as db:
+        db.execute("UPDATE sittings SET deadline=now()-interval '1 minute' WHERE state='writing'")
+    row = b.get("/student/active").json()
+    assert row["state"] == "upload" and not row["questions"]
+    with psycopg.connect(accounts.DATABASE_URL) as db:
+        db.execute("UPDATE sittings SET finished=now()-interval '31 minutes' WHERE state='upload'")
+    assert b.get("/student/active").json()["state"] == "closed"

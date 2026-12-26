@@ -21,7 +21,9 @@ def deliver(email, purpose, code):
     msg.set_content(f"Your single-use {purpose} code expires in 20 minutes.\n\n{code}")
     if purpose == "guardian":
         msg["Subject"] = "CYOM guardian permission"
-        msg.set_content(f"Only share this code if you are the guardian and approve a student profile, private question storage and AI processing of handwritten exams. Scores and feedback are retained. Code expires in 20 minutes.\n\n{code}")
+        msg.set_content(
+            f"Only share this code if you are the guardian and approve a student profile, private question storage and AI processing of handwritten exams. Scores and feedback are retained. Code expires in 20 minutes.\n\n{code}"
+        )
     if host := os.getenv("SMTP_HOST"):
         with smtplib.SMTP_SSL(
             host, int(os.getenv("SMTP_PORT", "465")), timeout=10, context=ssl.create_default_context()
@@ -106,4 +108,3 @@ def reset(data: Reset, response: Response, db=Depends(connection)):
     db.execute("DELETE FROM email_actions WHERE student_id=%s", (uid,))
     response.delete_cookie(cookie, path="/", secure=secure)
     return {"reset": True}
-

@@ -267,4 +267,3 @@ def version(doc_id: UUID, run_id: UUID, pid=Depends(project), db=Depends(connect
     if not row:
         raise HTTPException(404, "Run unavailable.")
     return reviews.decode(cipher(), row["payload"], doc_id.bytes)
-

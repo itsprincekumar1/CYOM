@@ -187,4 +187,3 @@ def remove(workspace_id: UUID, user=Depends(current), db=Depends(connection)):
         raise HTTPException(409, "Keep at least one workspace.")
     db.execute("DELETE FROM workspaces WHERE id=%s AND owner_id=%s", (workspace_id, user["id"]))
     return {"deleted": True}
-
