@@ -21,6 +21,21 @@ def read(value):
     return json.loads(cipher().decrypt(bytes(value))) if value else []
 
 
+def order_paper(rows):
+    groups = defaultdict(list)
+    for q in rows:
+        groups[q["section"], q["marks"]].append(q)
+    for items in groups.values():
+        rng.shuffle(items)
+    output = []
+    for slot in rows:
+        q = groups[slot["section"], slot["marks"]].pop()
+        options = list(q["options"])
+        rng.shuffle(options)
+        output.append(dict(q, options=[dict(o, label=chr(65 + i)) for i, o in enumerate(options)]))
+    return output
+
+
 def sample(pool):
     groups = defaultdict(list)
     for q in pool:
@@ -59,6 +74,7 @@ def assemble(pool, c):
             and (not q["section"] or q["section"].casefold() == slot["section"].casefold())
         ]
         if candidates:
+            candidates = [q for q in candidates if q["section"]] or candidates
             chosen = rng.choices(candidates, weights=[q["frequency"] for q in candidates])[0]
             available.remove(chosen)
             result.append(dict(sample([chosen])[0], section=slot["section"]))

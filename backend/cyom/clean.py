@@ -21,23 +21,50 @@ SUBJECTS = {
 }
 
 
+ALIASES = {
+    "Mathematics": ["गणित", "गणितम्", "ریاضی", "ਗਣਿਤ"],
+    "Science": ["विज्ञान", "विज्ञानम्", "سائنس", "ਵਿਗਿਆਨ"],
+    "Social Science": ["सामाजिक विज्ञान", "سماجی علوم", "ਸਮਾਜਿਕ ਵਿਗਿਆਨ"],
+    "History": ["इतिहास", "تاریخ", "ਇਤਿਹਾਸ"],
+    "Geography": ["भूगोल", "جغرافیہ", "ਭੂਗੋਲ"],
+    "Physics": ["भौतिक विज्ञान", "भौतिकी", "طبیعیات", "ਭੌਤਿਕ ਵਿਗਿਆਨ"],
+    "Chemistry": ["रसायन विज्ञान", "کیمیا", "ਰਸਾਇਣ ਵਿਗਿਆਨ"],
+    "Biology": ["जीव विज्ञान", "जीवविज्ञान", "حیاتیات", "ਜੀਵ ਵਿਗਿਆਨ"],
+    "Hindi": ["हिंदी", "हिन्दी"],
+    "English": ["अंग्रेजी", "انگریزی", "ਅੰਗਰੇਜ਼ੀ"],
+    "Sanskrit": ["संस्कृत", "संस्कृतम्"],
+    "Punjabi": ["ਪੰਜਾਬੀ"],
+    "Urdu": ["اردو"],
+}
+HEADING = {alias: name for name, aliases in ALIASES.items() for alias in aliases}
+
+
+def local_header(line):
+    return HEADING.get(re.sub(r"^(?:विषय|विषयः|مضمون|ਵਿਸ਼ਾ)\s*[:–-]?\s*", "", line.strip()))
+
+
 def check_subject(text, subject):
     heading = re.search(
         r"(?im)^\s*(?:subject\s*[:\-]\s*)?(mathematics|maths|science|social science|physics|biology|chemistry|english|hindi|urdu|punjabi|sanskrit|history|geography|computer science)\s*$",
         text,
     )
+    local = {local_header(line) for line in text.splitlines() if local_header(line)}
     found = {k for k, v in SUBJECTS.items() if re.search(v, text, re.I)}
-    allowed = {subject}
+    allowed = {subject, re.sub(r" (?:Core|Elective|Literature)$", "", subject)}
+    if subject == "Applied Mathematics":
+        allowed.add("Mathematics")
     if subject == "Science":
         allowed.update(["Biology", "Physics", "Chemistry"])
     if subject == "Social Science":
         allowed.update(["History", "Geography"])
     if heading:
         found = {"Mathematics" if heading[1].lower() == "maths" else heading[1].title()}
+    if local:
+        found = local
     if (
         found
         and not found.intersection(allowed)
-        and (heading or subject in SUBJECTS or subject in ("Science", "Social Science"))
+        and (heading or local or subject in SUBJECTS or subject in ("Science", "Social Science"))
     ):
         raise HTTPException(
             422,
@@ -57,7 +84,22 @@ def extract(pages, subject):
     group_end = 0
     for raw in text.splitlines():
         line = raw.strip()
-        if not line or NOISE.match(line):
+        if (
+            not line
+            or NOISE.match(line)
+            or local_header(line)
+            or re.match(r"^(?:सामान्य निर्देश|पृष्ठ संख्या|अनुक्रमांक|عام ہدایات|رول نمبر|ਆਮ ਹਦਾਇਤਾਂ|ਰੋਲ ਨੰਬਰ)", line)
+        ):
+            continue
+        if re.match(r"^(?:उत्तर कुंजी|उत्तरमाला|جوابی کلید|ਉੱਤਰ ਕੁੰਜੀ)", line):
+            break
+        if re.match(r"^(?:हल|उत्तर|جواب|ਹੱਲ|ਉੱਤਰ)\s*[:–-]", line):
+            skipping = True
+            continue
+        if line in ("अथवा", "वा", "یا", "ਜਾਂ"):
+            line = "OR"
+        line = re.sub(r"^(?:प्रश्न|प्रश्नः|سوال|ਪ੍ਰਸ਼ਨ)\s*(\d+)\s*[:.)۔।-]\s*", r"\1. ", line)
+        if not line:
             continue
         if re.match(r"^(?:answer key|solutions|answers)\b", line, re.I):
             break

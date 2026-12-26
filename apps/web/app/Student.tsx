@@ -1,3 +1,4 @@
+import Portrait from "./Portrait";
 import { locale } from "./locale";
 import Review from "./Review";
 import Library from "./Library";
@@ -9,6 +10,17 @@ import Exam from "./Exam";
 
 type Profile = {
   name: string;
+  dob?: string;
+  school?: string;
+  city?: string;
+  state?: string;
+  medium?: string;
+  academic_year?: string;
+  gender?: string;
+  mobile?: string;
+  strengths?: string;
+  challenges?: string;
+  target_percent?: number;
   grade: number;
   board: string;
   subjects: string[];
@@ -27,6 +39,20 @@ type Collection = {
   files: string[];
   papers: { id: string; count: number; minutes: number; marks: number }[];
 };
+function ageBand(dob: string) {
+  const now = new Date();
+  const age =
+    now.getFullYear() -
+    Number(dob.slice(0, 4)) -
+    Number(now.toISOString().slice(5, 10) < dob.slice(5));
+  return age < 13
+    ? "Under 13"
+    : age < 16
+      ? "13–15"
+      : age < 18
+        ? "16–17"
+        : "18+";
+}
 const languages = ["English", "Hindi", "Urdu", "Sanskrit", "Punjabi"];
 const steps = ["About you", "School", "Your goal", "Subjects", "Study routine"];
 function Setup({ done }: { done: (p: Profile) => void }) {
@@ -76,6 +102,33 @@ function Setup({ done }: { done: (p: Profile) => void }) {
     "Music",
     "Art",
     ...(board === "Bihar" ? ["Maithili"] : []),
+    ...(board === "CBSE" && grade >= 9
+      ? grade >= 11
+        ? [
+            "Applied Mathematics",
+            "Legal Studies",
+            "Biotechnology",
+            "Engineering Graphics",
+            "Dance",
+            "NCC",
+            "English Core",
+            "English Elective",
+            "Hindi Core",
+            "Hindi Elective",
+            "Urdu Core",
+            "Urdu Elective",
+            "Sanskrit Core",
+            "Sanskrit Elective",
+          ]
+        : [
+            "Home Science",
+            "Elements of Business",
+            "Elements of Book Keeping and Accountancy",
+            "Computer Applications",
+            "Painting",
+            "NCC",
+          ]
+      : []),
     ...languages,
   ];
   const now = new Date();
@@ -439,7 +492,26 @@ export default function Student() {
       {tab === "Settings" && <Account />}
       {tab === "Profile" && (
         <section>
-          <h2>{p.name}</h2>
+          <h1 className="view-title">{p.name}</h1>
+          <Portrait />
+          {p.dob && <p>Age group · {ageBand(p.dob)}</p>}
+          {Object.entries({
+            School: p.school,
+            Location: [p.city, p.state].filter(Boolean).join(", "),
+            "Academic year": p.academic_year,
+            Medium: p.medium,
+            Gender: p.gender,
+            Mobile: p.mobile,
+            Strengths: p.strengths,
+            "Areas to improve": p.challenges,
+            Target: p.target_percent != null ? p.target_percent + "%" : "",
+          })
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <p key={k}>
+                <b>{k}</b> · {v}
+              </p>
+            ))}
           <p>
             {p.board} · {t("Class")} {p.grade} · {p.language}
           </p>

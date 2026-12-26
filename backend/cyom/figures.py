@@ -30,6 +30,43 @@ def encode(image):
         return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
+def vector_illustration(page):
+    width, height = page.get_size()
+    if page.get_rotation() != 0 or min(width, height) <= 0:
+        return None
+    bounds = [obj.get_bounds() for obj in page.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_PATH])]
+    if not bounds or len(bounds) > 2000:
+        return None
+    left, bottom, right, top = (
+        min(b[0] for b in bounds),
+        min(b[1] for b in bounds),
+        max(b[2] for b in bounds),
+        max(b[3] for b in bounds),
+    )
+    if (
+        min(right - left, top - bottom) < 35
+        or (right - left) * (top - bottom) > width * height * 0.45
+        or min(left, bottom, width - right, height - top) < 16
+    ):
+        return None
+    left -= 12
+    bottom -= 12
+    right += 12
+    top += 12
+    text = page.get_textpage()
+    labels = text.get_text_bounded(left=left, bottom=bottom, right=right, top=top)
+    text.close()
+    if len(labels) > 180 or re.search(r"(?i)solution|answer|roll no|name|copyright|https?://", labels):
+        return None
+    bitmap = page.render(
+        scale=min(3, 2400 / max(width, height)), crop=(left, bottom, width - right, height - top)
+    )
+    try:
+        return encode(bitmap.to_pil().copy())
+    finally:
+        bitmap.close()
+
+
 def pdf_illustrations(data, pages):
     images = {}
     budget = 4_000_000
@@ -56,13 +93,16 @@ def pdf_illustrations(data, pages):
                     and bottom > height * 0.05
                 ):
                     candidates.append(obj)
+            uri = None
             if len(candidates) == 1:
                 bitmap = candidates[0].get_bitmap()
                 uri = encode(bitmap.to_pil().copy())
                 bitmap.close()
-                if uri and len(uri) <= budget:
-                    budget -= len(uri)
-                    images[matches[0]["text"]] = uri
+            elif not candidates:
+                uri = vector_illustration(page)
+            if uri and len(uri) <= budget:
+                budget -= len(uri)
+                images[matches[0]["text"]] = uri
             page.close()
     return images
 

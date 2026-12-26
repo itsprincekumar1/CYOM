@@ -62,6 +62,13 @@ def export(user=Depends(authenticate), db=Depends(connection)):
             z.writestr(path + ".json", json.dumps(data, default=str, indent=2))
 
         write("student", user)
+        photo = db.execute(
+            "SELECT portrait FROM student_profiles WHERE student_id=%s", (user["id"],)
+        ).fetchone()
+        if photo and photo["portrait"]:
+            raw = key.decrypt(bytes(photo["portrait"]))
+            if raw[:16] == user["id"].bytes:
+                z.writestr("profile.jpg", raw[16:])
         write(
             "profile",
             db.execute(

@@ -27,6 +27,7 @@ export default function Library({
   const [papers, set] = useState<Paper[]>([]),
     [b, select] = useState(board),
     [g, choose] = useState(grade),
+    [saved, onlySaved] = useState(false),
     [query, search] = useState(""),
     [err, fail] = useState("");
   useEffect(() => {
@@ -36,6 +37,7 @@ export default function Library({
   }, []);
   const matches = papers.filter(
     (x) =>
+      (!saved || x.saved) &&
       x.board === b &&
       x.grade === g &&
       [x.title, x.subject, x.syllabus, x.type, x.difficulty, x.minutes, x.marks]
@@ -72,6 +74,14 @@ export default function Library({
           />
         </label>
       </div>
+      <label>
+        <input
+          type="checkbox"
+          checked={saved}
+          onChange={(e) => onlySaved(e.target.checked)}
+        />{" "}
+        Bookmarks only
+      </label>
       {err && <p role="alert">{err}</p>}
       {!matches.length && <p>No approved papers match your selection yet.</p>}
       {matches.map((x) => (
@@ -106,7 +116,9 @@ export default function Library({
                 try {
                   const rows = await api("/student/library/" + x.id + "/print");
                   const frame = document.createElement("iframe");
-                  frame.hidden = true;
+                  frame.style.cssText =
+                    "position:fixed;left:-10000px;top:0;width:800px;height:1000px";
+                  frame.title = "Printable examination";
                   document.body.append(frame);
                   const doc = frame.contentDocument!;
                   doc.title = x.title;
@@ -114,7 +126,13 @@ export default function Library({
                   heading.textContent = x.title;
                   doc.body.append(heading);
                   for (const [i, q] of rows.entries()) {
+                    if (q.section !== rows[i - 1]?.section) {
+                      const title = doc.createElement("h2");
+                      title.textContent = q.section;
+                      doc.body.append(title);
+                    }
                     const p = doc.createElement("p");
+                    p.style.breakInside = "avoid";
                     p.dir = "auto";
                     p.style.whiteSpace = "pre-wrap";
                     p.textContent = [
@@ -123,6 +141,15 @@ export default function Library({
                         (z) => z.label + ". " + z.text,
                       ),
                     ].join("\n");
+                    if (q.figure) {
+                      const picture = doc.createElement("img");
+                      picture.alt = "Question diagram";
+                      picture.style.cssText =
+                        "display:block;max-width:100%;max-height:400px";
+                      picture.src = q.figure;
+                      p.append(picture);
+                      await picture.decode();
+                    }
                     doc.body.append(p);
                   }
                   frame.contentWindow!.print();

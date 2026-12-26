@@ -13,7 +13,9 @@ router = APIRouter(prefix="/student/library", dependencies=[Depends(guard)])
 
 def approved():
     rows = json.loads(Path(__file__).with_name("catalog.json").read_text(encoding="utf-8-sig"))
-    return {x["id"]: x for x in rows if x.get("approved") is True}
+    from .content import validate
+
+    return validate(rows)
 
 
 @router.get("")
@@ -49,9 +51,9 @@ def choose(key: str, user=Depends(ready), db=Depends(connection)):
     row = approved().get(key)
     if not row:
         raise HTTPException(404, "Paper unavailable.")
-    questions = row["questions"]
-    secrets.SystemRandom().shuffle(questions)
-    questions.sort(key=lambda q: (q["section"], q["marks"]))
+    from .papers import order_paper
+
+    questions = order_paper(row["questions"])
     pid = db.execute(
         """INSERT INTO projects(workspace_id,name,subject,grade,board)
     SELECT id,%s,%s,%s,%s FROM workspaces WHERE owner_id=%s ORDER BY created_at LIMIT 1 RETURNING id""",

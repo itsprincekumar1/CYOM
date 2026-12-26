@@ -87,7 +87,7 @@ def docx_pages(data, selected=None, figures=None):
                         if image.width * image.height > 30_000_000:
                             raise ValueError("Image too large")
                         if figures is not None:
-                            previous = next((part.strip() for part in reversed(parts) if part.strip()), "")
+                            previous = "".join(parts[-64:]).strip().split("\n")[-1]
                             if required(previous):
                                 blocks = parse([{"text": previous}])
                                 if len(blocks) == 1:

@@ -45,3 +45,11 @@ Use node tests/progress.cjs from apps/web against the running development web se
 ### Extraction fallback
 
 Only enable CYOM_AI_EXTRACTION=1 with an approved CYOM_VISION provider. When local extraction finds no questions or cannot verify the subject, the API can send filtered lines and the requested subject to that provider. The response must contain a boolean subject decision and ordered groups of existing line indexes. Invalid or overlapping indexes stop generation and preserve the uploaded batch for retry. Selection is limited to 64,000 characters per document. This is an optional provider integration, with synthetic tests only.
+
+### Release checks
+
+Run python -m cyom.preflight from backend with the deployment environment loaded. It does not contact providers or reveal their values. It exits nonzero on missing configuration. Passing this check only establishes configuration presence. Complete a live test in an approved test tenant before launch.
+
+The optional profile photo is reduced to a 160-pixel encrypted thumbnail without EXIF data. Students can remove it and retrieve it with their account export. Age bands are derived from date of birth.
+
+Subject choices are suggestions with free entry for other subjects. The expanded CBSE choices draw on the [CBSE curriculum](https://cbseacademic.nic.in/curriculum_2027.html). For launch review use the [CISCE regulations](https://cisce.org/wp-content/uploads/2025/04/2-ISC-Syllabus-Regulations.pdf), [Bihar SCERT textbook index](https://scert.bihar.gov.in/textbooks), [UP board subject combinations](https://prereg.upmsp.edu.in/Downloads/SchoolFormClass_9th_10th.pdf) and [MP board academics](https://mpbse.nic.in/academics.html). These references do not establish permission to publish papers.

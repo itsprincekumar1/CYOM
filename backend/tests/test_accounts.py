@@ -585,6 +585,17 @@ def test_student_paper(database, monkeypatch):
     assert b.post("/student/profile", json=info).status_code == 403
     assert b.post("/student/guardian", json={"email": info["guardian"]}).is_success
     assert b.post("/student/profile", json=dict(info, code=sent["guardian"])).is_success
+    from io import BytesIO as PhotoBytes
+
+    from PIL import Image
+
+    photo = PhotoBytes()
+    Image.new("RGB", (240, 320), "blue").save(photo, "PNG")
+    assert b.post("/student/portrait", content=photo.getvalue()).is_success
+    assert b.get("/student/portrait").json()["photo"].startswith("data:image/jpeg;base64,")
+    assert b.post("/student/portrait", content=b"invalid").status_code == 422
+    assert b.post("/student/portrait/remove").is_success
+    assert b.get("/student/portrait").json()["photo"] is None
     path = "/student/collections"
     cid = b.post(path, json={"name": "Terms", "subject": "Mathematics"}).json()["id"]
     base = path + "/" + cid

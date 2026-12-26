@@ -18,6 +18,12 @@ def signature(q):
     )
     words = re.sub(r"^(?:calculate|compute|determine|find)(?: the value of)?\s+", "find ", words)
     words = re.sub(r"\d+(?:\.\d+)?", "#", " ".join(words.split()).rstrip("?. "))
+    words = re.sub(r"[।॥؟۔?!]+$", "", words).strip()
+    words = re.sub(
+        r"\s+(?:क्या है|को परिभाषित कीजिए|की परिभाषा लिखिए|क्या होता है|ਕੀ ਹੈ|ਦੀ ਪਰਿਭਾਸ਼ਾ ਦਿਓ|کیا ہے|کی تعریف کریں|किम्)$",
+        "",
+        words,
+    )
     if q.get("figure"):
         words += sha256(q["figure"].encode()).hexdigest()
     return words
@@ -27,6 +33,7 @@ def safe_for_similarity(q):
     return not (
         q.get("figure")
         or q["subparts"]
+        or any(token in q["text"] for token in ("नहीं", "असत्य", "गलत", "ਨਹੀਂ", "ਗਲਤ", "نہیں", "غلط", "नास्ति"))
         or re.search(r"[\d=<>+−*/]|\b(not|except|false|least|incorrect|never)\b", q["text"], re.I)
     )
 

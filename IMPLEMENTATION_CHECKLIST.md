@@ -7,11 +7,13 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 3. Mobile landing page, logo, themes and demo
 - [x] 4. Verified email, guardian approval and single session
 - [x] 4. Optional hosted sign-in with verified Google email or phone claims (mock provider)
+- [x] 4. Wire provider settings into staging and check required configuration without logging credentials
 - [ ] 4. Live Google and SMS OTP verification with provider credentials
 - [x] 5. Academic onboarding, subject choices and goals
 - [x] 5. Academic profile editing and confirmed attempt reset while preserving saved papers
 - [x] 5. Board-sensitive choices, custom subjects and optional preparation preferences
-- [ ] 5. Complete board subject catalog and remaining optional profile fields
+- [x] 5. Private removable profile thumbnails, calculated age group and optional profile details
+- [ ] 5. Validate the full subject catalog for each launch board, class and academic year
 - [x] 6. Dashboard and student navigation
 - [x] 7. Private named subject collections and multi-file uploads
 - [x] 8. Background text extraction for numbered papers with existing OCR worker
@@ -21,15 +23,18 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 8. Keep explicitly numbered English passage ranges together across pages
 - [x] 8. Offline OCR language pack selection and embedded diagram extraction for single-reference PDF and DOCX examples
 - [x] 8. Source-line fallback with subject and index validation (synthetic responses)
+- [x] 8. Recognize subject headings and question numbering in four additional languages and capture bounded vector illustrations
 - [ ] 8. Comprehensive subject verification, OCR fallback, exact grouped questions and diagrams
 - [x] 9. Normalize numerical variants and count recurring questions
 - [x] 9. Count distinct source papers, match common paraphrases and group injected similarity vectors
+- [x] 9. Match multilingual definition and numeric variants locally while preserving question wording
 - [ ] 9. Validate live semantic matching on permitted multilingual material
 - [x] 10. Automatic section-aware generation and temporary source cleanup
 - [x] 10. Match approved template slots and shorten incomplete papers by marks in synthetic tests
 - [ ] 10. Strict board templates and adjusted timing validated against approved papers
 - [x] 11. Load approved catalog metadata and keep prompts hidden before start
 - [x] 11. Private bookmarks and post-attempt access to printable paper content
+- [x] 11. Validate approved records and prevent conflicting templates and embedded answer keys
 - [ ] 11. Populate approved board library and validate filters and PDF printing against real papers
 - [x] 12. Scrollable exam, review markers, question palette and text size controls
 - [x] 12. Temporary notes and subject-dependent arithmetic calculator

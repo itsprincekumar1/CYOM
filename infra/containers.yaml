@@ -2,7 +2,7 @@ name: cyom-staging
 x-backend: &backend
   image: cyom-api:${RELEASE:-local}
   build: ../backend
-  environment:
+  environment: &runtime
     DATABASE_URL: ${DATABASE_URL:?Supply a private PostgreSQL URL}
     REDIS_URL: ${REDIS_URL:?Supply a private Redis URL}
     CYOM_STORAGE_KEY: ${CYOM_STORAGE_KEY:?Supply a persistent Fernet key}
@@ -11,6 +11,9 @@ x-backend: &backend
     SMTP_USER: ${SMTP_USER:-}
     SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     MAIL_FROM: ${MAIL_FROM:-}
+    CYOM_VISION_URL: ${CYOM_VISION_URL:-}
+    CYOM_VISION_MODEL: ${CYOM_VISION_MODEL:-}
+    CYOM_VISION_KEY: ${CYOM_VISION_KEY:-}
   volumes: ["${CLAM_DB:?Supply a directory of updated ClamAV signatures}:/var/lib/clamav:ro"]
   security_opt: ["no-new-privileges:true"]
   mem_limit: 2g
@@ -21,6 +24,18 @@ services:
     command: ["python","-m","cyom.migrate"]
   api:
     <<: *backend
+    environment:
+      <<: *runtime
+      CYOM_OIDC_SESSION_KEY: ${CYOM_OIDC_SESSION_KEY:-}
+      CYOM_GOOGLE_CLIENT_ID: ${CYOM_GOOGLE_CLIENT_ID:-}
+      CYOM_GOOGLE_CLIENT_SECRET: ${CYOM_GOOGLE_CLIENT_SECRET:-}
+      CYOM_PHONE_CLIENT_ID: ${CYOM_PHONE_CLIENT_ID:-}
+      CYOM_PHONE_CLIENT_SECRET: ${CYOM_PHONE_CLIENT_SECRET:-}
+      CYOM_PHONE_ISSUER: ${CYOM_PHONE_ISSUER:-}
+      CYOM_EMBEDDING_URL: ${CYOM_EMBEDDING_URL:-}
+      CYOM_EMBEDDING_MODEL: ${CYOM_EMBEDDING_MODEL:-}
+      CYOM_EMBEDDING_KEY: ${CYOM_EMBEDDING_KEY:-}
+      CYOM_AI_EXTRACTION: ${CYOM_AI_EXTRACTION:-0}
     depends_on:
       migrate: {condition: service_completed_successfully}
     healthcheck:

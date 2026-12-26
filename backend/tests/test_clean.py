@@ -172,3 +172,58 @@ def test_source_bound_fallback(monkeypatch):
     with pytest.raises(HTTPException) as err:
         extract(pages, "History")
     assert err.value.status_code == 422
+
+
+def test_vector_diagram():
+    from io import BytesIO
+
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, NameObject
+
+    from cyom.figures import pdf_illustrations
+
+    doc = PdfWriter()
+    page = doc.add_blank_page(600, 800)
+    stream = DecodedStreamObject()
+    stream.set_data(b"q 3 w 100 200 m 300 200 l 100 400 l h S Q")
+    page[NameObject("/Contents")] = doc._add_object(stream)
+    buf = BytesIO()
+    doc.write(buf)
+    text = "Find the perimeter of the figure below."
+    pages = [{"text": "1. " + text}]
+    assert pdf_illustrations(buf.getvalue(), pages)[text].startswith("data:image/png")
+
+
+@pytest.mark.parametrize(
+    "heading,question",
+    [
+        ("विषय: गणित", "प्रश्न १. मान ज्ञात कीजिए।"),
+        ("مضمون: ریاضی", "سوال ۱۔ قدر معلوم کریں۔"),
+        ("ਵਿਸ਼ਾ: ਗਣਿਤ", "ਪ੍ਰਸ਼ਨ ੧. ਮੁੱਲ ਲੱਭੋ।"),
+        ("गणितम्", "प्रश्नः १. गणयतु।"),
+    ],
+)
+def test_local_headings(heading, question):
+    pages = [{"text": heading + "\n" + question}]
+    assert extract(pages, "Mathematics")[0]["text"] == question.replace("۱۔", "۱.").split(". ")[1]
+    with pytest.raises(HTTPException):
+        extract(pages, "Biology")
+
+
+@pytest.mark.parametrize(
+    "first,second",
+    [
+        ("जल क्या है?", "जल को परिभाषित कीजिए।"),
+        ("پانی کیا ہے؟", "پانی کی تعریف کریں۔"),
+        ("ਪਾਣੀ ਕੀ ਹੈ?", "ਪਾਣੀ ਦੀ ਪਰਿਭਾਸ਼ਾ ਦਿਓ।"),
+        ("गणयतु १२ + ३।", "गणयतु ४ + ५।"),
+    ],
+)
+def test_local_variants(first, second):
+    rows = [
+        [dict(text=text, subparts=[], options=[], section="", marks=2, document_id=i)]
+        for i, text in enumerate([first, second])
+    ]
+    result = merge([], rows)
+    assert len(result) == 1 and result[0]["frequency"] == 2
+    assert result[0]["text"] == first
