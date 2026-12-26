@@ -29,7 +29,7 @@ async def upload_body(request: Request, authorized=Depends(project)):
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > MAX_BYTES:
-            raise HTTPException(413, "Each file must be 8 MiB or smaller.")
+            raise HTTPException(413, "Each file must be 20 MiB or smaller.")
         data.extend(chunk)
     return bytes(data)
 
@@ -267,3 +267,4 @@ def version(doc_id: UUID, run_id: UUID, pid=Depends(project), db=Depends(connect
     if not row:
         raise HTTPException(404, "Run unavailable.")
     return reviews.decode(cipher(), row["payload"], doc_id.bytes)
+

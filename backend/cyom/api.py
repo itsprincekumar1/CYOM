@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from psycopg.rows import dict_row
 from redis import Redis, RedisError
 
-from . import accounts, practice, privacy
+from . import accounts, practice, privacy, student
 from .accounts import router
 from .api_tools import problem, setup
 from .config import DATABASE_URL, REDIS_URL
@@ -46,6 +46,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="CYOM", version="0.2.0", lifespan=lifespan)
+app.include_router(student.router)
 app.include_router(privacy.router)
 app.include_router(practice.router)
 setup(app)
@@ -87,3 +88,4 @@ async def duplicate(request, exc):
 @app.exception_handler(psycopg.OperationalError)
 async def unavailable(request, exc):
     return problem(request, 503, "Database unavailable.")
+

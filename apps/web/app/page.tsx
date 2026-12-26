@@ -3,14 +3,7 @@ import {useState,useEffect} from "react";
 import Recovery from "./Recovery";
 import Student from "./Student";
 
-export async function api(path:string,body?:object){
- const file=body instanceof File;
- const r=await fetch("/api"+path,{cache:"no-store",method:body?"POST":"GET",headers:{"X-CYOM":"1",...(file?{"X-Filename":encodeURIComponent(body.name)}:{"Content-Type":"application/json"})},body:file?body:JSON.stringify(body)});
- const data=await r.json().catch(()=>null);
- if(!r.ok||!data)throw Error(data?.detail||"Connection interrupted. Please retry.");
- return data
-}
-export default function Home(){
+import {api} from "./client";export default function Home(){
  const [stage,set]=useState("loading"),[error,fail]=useState(""),[dark,theme]=useState(false);
  useEffect(()=>{theme(localStorage.theme==="dark");api("/auth/me").then(u=>set(u.verified?"student":"verify")).catch(()=>set("home"))},[])
  const demo=stage==="demo",login=stage==="login",signup=stage==="register";
@@ -28,3 +21,4 @@ export default function Home(){
  {(login||signup)&&<section className="narrow"><h2>{signup?"Create your account":"Welcome back"}</h2><form onSubmit={async e=>{e.preventDefault();fail("");try{const u=await api("/auth/"+stage,Object.fromEntries(new FormData(e.currentTarget)));set(u.verified?"student":"verify")}catch(e){fail(String(e))}}}><label>Email<input type="email" name="email" required/></label><label>Password · 15 characters minimum<input type="password" name="password" minLength={15} maxLength={128} required/></label><button>{signup?"Create account":"Sign in"}</button></form><button className="ghost" onClick={()=>set(login?"register":"login")}>{login?"Create account":"Already registered?"}</button>{login&&<Recovery/>}</section>}
  </main></div>
 }
+

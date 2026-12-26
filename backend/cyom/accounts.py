@@ -78,6 +78,8 @@ def throttle(db, email):
 
 
 def issue(db, user, request, response):
+    db.execute("SELECT id FROM students WHERE id=%s FOR UPDATE", (user["id"],))
+    db.execute("DELETE FROM sessions WHERE student_id=%s", (user["id"],))
     token = secrets.token_urlsafe(32)
     db.execute(
         "DELETE FROM sessions WHERE expires_at <= now() OR digest=%s",
@@ -185,3 +187,4 @@ def remove(workspace_id: UUID, user=Depends(current), db=Depends(connection)):
         raise HTTPException(409, "Keep at least one workspace.")
     db.execute("DELETE FROM workspaces WHERE id=%s AND owner_id=%s", (workspace_id, user["id"]))
     return {"deleted": True}
+

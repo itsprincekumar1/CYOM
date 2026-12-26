@@ -8,7 +8,7 @@ from defusedxml.ElementTree import fromstring
 from fastapi import HTTPException
 from pypdf import PdfReader
 
-MAX_BYTES = 8 * 1024 * 1024
+MAX_BYTES = 20 * 1024 * 1024
 
 
 def cipher():
@@ -79,3 +79,4 @@ def validate(filename, data):
         # Parser exceptions may include private document contents.
         pass
     raise HTTPException(415, "Choose a readable, unencrypted PDF or DOCX file.")
+
