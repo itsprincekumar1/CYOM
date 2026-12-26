@@ -1,3 +1,4 @@
+import Review from "./Review";
 import Library from "./Library";
 import History from "./History";
 import { useEffect, useState } from "react";
@@ -11,6 +12,7 @@ type Profile = {
   board: string;
   subjects: string[];
   goal: string;
+  reminder?: number;
   target: string;
   minutes: number;
   language: string;
@@ -223,8 +225,12 @@ export default function Student() {
     [error, fail] = useState(""),
     [busy, wait] = useState(false),
     [paper, start] = useState("");
+  const [notice, notify] = useState("");
   async function refresh() {
     update(await api("/student/collections"));
+    const rows = await api("/student/history");
+    const latest = rows.find((r: { state: string }) => r.state === "graded");
+    notify(latest ? "Result available · " + latest.name : "");
   }
   useEffect(() => {
     api("/student/profile")
@@ -289,6 +295,18 @@ export default function Student() {
       {tab === "Home" && (
         <>
           <h2>Welcome, {p.name}</h2>
+          {notice && (
+            <button className="ghost" onClick={() => go("Results")}>
+              {notice}
+            </button>
+          )}
+          {p.target &&
+            Date.parse(p.target) >= today - 86400000 &&
+            Date.parse(p.target) - today <= (p.reminder ?? 1) * 86400000 && (
+              <p role="status">
+                Reminder · {p.goal || "Exam"} on {p.target}
+              </p>
+            )}
           <small>
             Class {p.grade} · {p.board} · {p.minutes} minutes a day
           </small>
@@ -327,6 +345,103 @@ export default function Student() {
           <p>
             {p.goal} {p.target}
           </p>
+          <details>
+            <summary>Update academic details and reminders</summary>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                const subjects = String(f.get("subjects"))
+                  .split(",")
+                  .map((x) => x.trim());
+                const reset =
+                  p.grade !== Number(f.get("grade")) ||
+                  p.board !== f.get("board") ||
+                  [...p.subjects].sort().join() !== [...subjects].sort().join();
+                if (
+                  reset &&
+                  !confirm(
+                    "Changing class, board or subjects permanently removes all attempts, results and streaks. Keep saved papers and continue?",
+                  )
+                )
+                  return;
+                void run(async () => {
+                  save(
+                    await api("/student/preferences", {
+                      ...Object.fromEntries(f),
+                      target: f.get("target") || null,
+                      subjects,
+                      reset,
+                    }),
+                  );
+                  go("Home");
+                });
+              }}
+            >
+              <label>
+                Board
+                <select name="board" defaultValue={p.board}>
+                  {["CBSE", "ICSE/ISC", "Bihar", "UP", "MP"].map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Class
+                <input
+                  name="grade"
+                  type="number"
+                  min={6}
+                  max={12}
+                  defaultValue={p.grade}
+                  required
+                />
+              </label>
+              <label>
+                Subjects separated by commas
+                <input
+                  name="subjects"
+                  defaultValue={p.subjects.join(", ")}
+                  required
+                />
+              </label>
+              <label>
+                Goal
+                <input name="goal" defaultValue={p.goal} />
+              </label>
+              <label>
+                Exam date
+                <input
+                  name="target"
+                  type="date"
+                  defaultValue={p.target || ""}
+                />
+              </label>
+              <label>
+                Remind me this many days before
+                <input
+                  type="number"
+                  name="reminder"
+                  min={0}
+                  max={30}
+                  defaultValue={p.reminder ?? 1}
+                  required
+                />
+              </label>
+              <label>
+                Study minutes per day
+                <input
+                  type="number"
+                  name="minutes"
+                  min={1}
+                  max={1440}
+                  defaultValue={p.minutes}
+                  required
+                />
+              </label>
+              <button disabled={busy}>Save changes</button>
+            </form>
+          </details>
         </section>
       )}
       {tab === "Create Mock" && (
@@ -401,17 +516,23 @@ export default function Student() {
               <p>
                 {busy ? "Updating…" : c.files.length ? c.files.join(" · ") : ""}
               </p>
-              {c.files.some((x) =>
-                ["failed", "quarantined", "needs_ocr"].includes(x),
-              ) && (
+              {c.files.length > 0 && (
                 <button
                   onClick={() =>
                     run(async () => {
-                      await api("/student/collections/" + c.id + "/clear", {});
+                      if (
+                        confirm(
+                          "Delete all pending files in this collection? Saved questions and mocks will stay.",
+                        )
+                      )
+                        await api(
+                          "/student/collections/" + c.id + "/clear",
+                          {},
+                        );
                     })
                   }
                 >
-                  Remove unreadable files
+                  Discard pending uploads
                 </button>
               )}
               <button
@@ -424,6 +545,7 @@ export default function Student() {
               >
                 Generate mock
               </button>
+              {c.question_count > 0 && <Review cid={c.id} refresh={refresh} />}
               {c.papers.map((x, i) => (
                 <div className="row" key={x.id}>
                   Mock {c.papers.length - i} · {x.count} questions · {x.minutes}{" "}

@@ -47,6 +47,70 @@ const fs = require("node:fs"),
     expect(
       await page.evaluate(() => document.body.scrollWidth),
     ).toBeLessThanOrEqual(390);
+    if (process.env.CYOM_TEST_SCAN) {
+      const { PDFDocument } = require("pdf-lib");
+      const papers = [];
+      for (let i = 1; i <= 2; i++) {
+        const doc = await PDFDocument.create();
+        const sheet = doc.addPage();
+        const lines = [
+          "Mathematics",
+          "General instructions",
+          "1. All questions are compulsory",
+          "Section A",
+          "2. Find x if x + " + i + " = 7. [2 marks]",
+          "3. " +
+            (i === 1
+              ? "Solve for y if y - 1 = 3."
+              : "What is the area of a square of side 4?"),
+          "Answer key",
+          "2. This must never appear.",
+        ];
+        lines.forEach((line, n) =>
+          sheet.drawText(line, { x: 30, y: 740 - n * 40, size: 14 }),
+        );
+        papers.push({
+          name: "paper" + i + ".pdf",
+          mimeType: "application/pdf",
+          buffer: Buffer.from(await doc.save()),
+        });
+      }
+      await page.locator("input[type=file]").setInputFiles(papers);
+      await expect(page.getByText("ready · ready")).toBeVisible({
+        timeout: 65000,
+      });
+      await click("Generate mock");
+      await expect(page.getByText(/3 saved questions/)).toBeVisible();
+      await click("Open →");
+      await page.getByRole("checkbox").check();
+      await click("Start examination");
+      await expect(page.locator("[data-question]")).toHaveCount(3);
+      await expect(page.getByText(/must never appear/)).toHaveCount(0);
+      await page
+        .getByRole("button", { name: "Attempted", exact: true })
+        .first()
+        .click();
+      await page
+        .getByRole("button", { name: "Review", exact: true })
+        .last()
+        .click();
+      page.once("dialog", (d) => d.accept());
+      await click("Finish");
+      await expect(page.getByText("Submit your answer sheet")).toBeVisible();
+      await page.reload();
+      await page.getByRole("checkbox").check();
+      await click("Resume");
+      await expect(page.getByText("Submit your answer sheet")).toBeVisible();
+      await page.evaluate(() => document.exitFullscreen().catch(() => {}));
+      await page.request.post("http://localhost:3000/api/account/delete", {
+        headers: { "X-CYOM": "1", Origin: "http://localhost:3000" },
+        data: { password },
+      });
+      await page.goto("http://localhost:3000");
+      await expect(page.getByText("Try a demo")).toBeVisible();
+      console.log("Two-PDF mobile exam and resume passed");
+      return;
+    }
     await click("Settings");
     await page.locator("summary").click();
     await page.getByLabel("Current password").fill(password);

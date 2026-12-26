@@ -23,7 +23,24 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
     [size, font] = useState(18),
     [busy, wait] = useState(false),
     [marked, mark] = useState<number[]>([]);
+  const [done, attempt] = useState<number[]>([]),
+    [seen, visit] = useState<number[]>([]);
+  const [grading, available] = useState<boolean>();
+  useEffect(() => {
+    api("/student/capabilities")
+      .then((r) => available(r.grading))
+      .catch(() => available(false));
+  }, []);
   function sync(row: Sitting) {
+    if (row.id && row.id !== s?.id) {
+      const saved = sessionStorage.getItem("exam-" + row.id);
+      if (saved) {
+        const x = JSON.parse(saved);
+        attempt(x.done);
+        mark(x.marked);
+        visit(x.seen);
+      }
+    }
     if (row.state === "closed") {
       if (document.fullscreenElement) void document.exitFullscreen();
       close();
@@ -65,6 +82,30 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s]);
+  useEffect(() => {
+    if (!s) return;
+    const key = "exam-" + s.id;
+    if (s.state !== "writing") {
+      sessionStorage.removeItem(key);
+      return;
+    }
+    sessionStorage.setItem(key, JSON.stringify({ done, seen, marked }));
+    const observer = new IntersectionObserver((rows) => {
+      const ids = rows
+        .filter((x) => x.isIntersecting)
+        .map((x) => Number(x.target.getAttribute("data-question")));
+      if (ids.length)
+        visit((prev) =>
+          ids.every((i) => prev.includes(i))
+            ? prev
+            : Array.from(new Set([...prev, ...ids])),
+        );
+    });
+    document
+      .querySelectorAll("[data-question]")
+      .forEach((q) => observer.observe(q));
+    return () => observer.disconnect();
+  }, [s, done, seen, marked]);
   async function run(fn: () => Promise<void>) {
     wait(true);
     fail("");
@@ -83,9 +124,15 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
         {!s ? (
           <section>
             <h2>Exam instructions</h2>
+            {grading === false && (
+              <p role="alert">
+                Grading is unavailable on this server. You can take the timed
+                exam, but cannot upload answers or receive a score.
+              </p>
+            )}
             <p>
               Write all answers on paper using the displayed numbers. No pauses.
-              Switching tabs or leaving fullscreen three times terminates the
+              Switching tabs once or leaving fullscreen three times ends the
               exam. After finishing you have 30 minutes to upload one PDF.
             </p>
             <form
@@ -144,6 +191,10 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
                         confirm(
                           s.questions.length +
                             " questions · " +
+                            done.length +
+                            " marked attempted · " +
+                            (s.questions.length - done.length) +
+                            " unmarked · " +
                             marked.length +
                             " marked for review. Finish writing and start the upload window?",
                         )
@@ -168,6 +219,22 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
             ) : s.state === "upload" ? (
               <section>
                 <h2>Submit your answer sheet</h2>
+                <button
+                  className="ghost"
+                  onClick={() => {
+                    if (confirm("End this attempt without a score?"))
+                      void run(async () =>
+                        sync(await api("/student/abandon/" + s.id, {})),
+                      );
+                  }}
+                >
+                  End without submission
+                </button>
+                {grading === false && (
+                  <p role="alert">
+                    Grading and submission unavailable on this server.
+                  </p>
+                )}
                 <p>
                   Include every page in order in one PDF, up to 30 pages and 20
                   MiB.
@@ -208,8 +275,46 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
                     Warning {s.exits}/3 · Return to fullscreen
                   </button>
                 )}
+                <details>
+                  <summary>
+                    Question palette · {done.length} marked attempted
+                  </summary>
+                  <p>
+                    Grey unseen · Red seen · Green attempted · Purple review ·
+                    Blue attempted and review
+                  </p>
+                  <div className="row">
+                    {s.questions.map((_, i) => (
+                      <button
+                        key={i}
+                        style={{
+                          background: marked.includes(i)
+                            ? done.includes(i)
+                              ? "#1754b8"
+                              : "#702a97"
+                            : done.includes(i)
+                              ? "#087457"
+                              : seen.includes(i)
+                                ? "#ae3026"
+                                : "#616574",
+                        }}
+                        onClick={() =>
+                          document.getElementById("q" + i)?.scrollIntoView()
+                        }
+                      >
+                        {i + 1}
+                      </button>
+                    ))}
+                  </div>
+                </details>
                 {s.questions.map((q, i) => (
-                  <div key={i} dir="auto">
+                  <div
+                    key={i}
+                    dir="auto"
+                    data-question={i}
+                    id={"q" + i}
+                    style={{ scrollMarginTop: 110 }}
+                  >
                     {q.section !== s.questions[i - 1]?.section && (
                       <h3>{q.section}</h3>
                     )}
@@ -221,6 +326,19 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
                         ({x.label}) {x.text}
                       </p>
                     ))}
+                    <button
+                      className="ghost"
+                      aria-pressed={done.includes(i)}
+                      onClick={() =>
+                        attempt(
+                          done.includes(i)
+                            ? done.filter((n) => n !== i)
+                            : [...done, i],
+                        )
+                      }
+                    >
+                      Attempted
+                    </button>
                     <button
                       className="ghost"
                       aria-pressed={marked.includes(i)}

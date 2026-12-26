@@ -657,3 +657,46 @@ def test_student_paper(database, monkeypatch):
     assert b.get("/student/history").json()[0]["result"]["total"] == 2
     with psycopg.connect(accounts.DATABASE_URL) as db:
         assert db.execute("SELECT sheet FROM sittings WHERE id=%s", (sid,)).fetchone()[0] is None
+    prefs = dict(grade=10, board="UP", subjects=["Mathematics"], minutes=30, goal="Term", target=None)
+    assert b.post("/student/preferences", json=prefs).status_code == 409
+    assert b.get("/student/history").json()
+    assert b.post("/student/preferences", json=dict(prefs, reset=True)).is_success
+    assert b.get("/student/history").json() == []
+    assert b.get(path).json()[0]["papers"]
+    from cyom import catalog
+
+    assert b.get("/student/library").json() == []
+    monkeypatch.setattr(
+        catalog,
+        "approved",
+        lambda: {
+            "demo": dict(
+                id="demo",
+                title="Sample",
+                grade=10,
+                subject="Mathematics",
+                board="UP",
+                minutes=30,
+                questions=[dict(section="A", text="Private prompt", marks=2, options=[], subparts=[])],
+                difficulty="easy",
+                type="unit",
+                syllabus="Algebra",
+            )
+        },
+    )
+    result = b.get("/student/library")
+    assert result.json()[0]["marks"] == 2 and "Private prompt" not in result.text
+    assert b.post("/student/library/demo").is_success
+    review = base + "/questions"
+    rev = b.get(review).json()["revision"]
+    assert b.post(review, json=dict(revision=rev, index=0, text="Find x.")).is_success
+    assert b.post(review, json=dict(revision=rev, index=0)).status_code == 409
+    updated = b.get(review).json()
+    assert updated["items"][0]["text"] == "Find x."
+    assert b.post(review, json=dict(revision=updated["revision"], index=0)).is_success
+    assert not b.get(review).json()["items"]
+    original = b.post(start).json()
+    assert original["questions"] == sitting["questions"]
+    assert b.get(review).status_code == 409
+    assert b.post("/student/sittings/" + original["id"] + "/finish").is_success
+    assert b.post("/student/abandon/" + original["id"]).is_success

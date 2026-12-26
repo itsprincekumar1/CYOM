@@ -6,7 +6,7 @@ from collections import defaultdict
 
 from fastapi import HTTPException
 
-from . import reviews
+from . import clean, documents
 from .storage import cipher
 
 rng = random.SystemRandom()
@@ -65,7 +65,12 @@ def generate(db, c):
     files = db.execute("SELECT id,status FROM documents WHERE project_id=%s FOR UPDATE", (pid,)).fetchall()
     if any(f["status"] not in ("ready", "needs_ocr") for f in files):
         raise HTTPException(409, "Wait for processing or remove failed papers.")
-    groups = reviews.question_bank(db, pid)
+    groups = []
+    for file in files:
+        rows = clean.extract(documents.pages(file["id"], pid, db), c["subject"])
+        if not rows:
+            raise HTTPException(422, "Cannot extract questions from one paper. Replace this batch.")
+        groups.extend([[dict(q, document_id=file["id"])] for q in rows])
     if files and not groups:
         raise HTTPException(422, "No numbered questions found. Try a clearer paper.")
     pool = merge(read(c["pool"]), groups)

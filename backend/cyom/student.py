@@ -154,7 +154,7 @@ def generate(c=Depends(owned), db=Depends(connection)):
 @router.post("/collections/{cid}/clear")
 def clear(c=Depends(owned), db=Depends(connection)):
     db.execute(
-        "DELETE FROM documents WHERE project_id=%s AND status IN ('failed','quarantined','needs_ocr')",
+        "DELETE FROM documents WHERE project_id=%s",
         (c["project_id"],),
     )
     return {"cleared": True}
@@ -291,3 +291,95 @@ def retry(sid: UUID, kind: Literal["incorrect", "unanswered"], user=Depends(read
     VALUES (%s,%s,%s,%s,%s) RETURNING id""",
         (row["project_id"], seal(questions), min(180, math.ceil(total * 2.25)), total, len(questions)),
     ).fetchone()
+
+
+class Preferences(BaseModel):
+    board: Literal["CBSE", "ICSE/ISC", "Bihar", "UP", "MP"]
+    grade: int = Field(ge=6, le=12)
+    subjects: list[str] = Field(min_length=1, max_length=30)
+    goal: str = Field(max_length=120)
+    target: date | None
+    minutes: int = Field(ge=1, le=1440)
+    reset: bool = False
+    reminder: int = Field(default=1, ge=0, le=30)
+
+
+@router.post("/preferences")
+def preferences(data: Preferences, user=Depends(ready), db=Depends(connection)):
+    uid = user["id"]
+    db.execute("SELECT id FROM students WHERE id=%s FOR UPDATE", (uid,))
+    current_profile = profile(user, db)["profile"]
+    subjects = list(dict.fromkeys(s.strip() for s in data.subjects))
+    if not all(0 < len(s) <= 120 for s in subjects):
+        raise HTTPException(422, "Check subject names.")
+    reset = (
+        data.board != current_profile["board"]
+        or data.grade != current_profile["grade"]
+        or set(subjects) != set(current_profile["subjects"])
+    )
+    if reset:
+        if not data.reset:
+            raise HTTPException(409, "Confirm the progress reset.")
+        if db.execute(
+            "SELECT id FROM sittings WHERE student_id=%s AND state IN ('writing','upload','submitted')",
+            (uid,),
+        ).fetchone():
+            raise HTTPException(409, "Finish pending examinations first.")
+        db.execute("DELETE FROM sittings WHERE student_id=%s", (uid,))
+    saved = current_profile | data.model_dump(mode="json", exclude={"reset"}) | {"subjects": subjects}
+    db.execute("UPDATE student_profiles SET details=%s WHERE student_id=%s", (Jsonb(saved), uid))
+    return saved
+
+
+@router.get("/capabilities")
+def capabilities(user=Depends(ready)):
+    from . import evaluate
+
+    return {"grading": evaluate.configured()}
+
+
+@router.post("/abandon/{sid}")
+def abandon(sid: UUID, user=Depends(ready), db=Depends(connection)):
+    row = active(db, user["id"])
+    if not row or row["id"] != sid or row["state"] != "upload":
+        raise HTTPException(409, "No open submission window.")
+    db.execute("UPDATE sittings SET state='incomplete' WHERE id=%s", (sid,))
+    return {"state": "closed"}
+
+
+class Correction(BaseModel):
+    revision: str
+    index: int = Field(ge=0)
+    text: str | None = Field(default=None, min_length=1, max_length=50000)
+
+
+@router.get("/collections/{cid}/questions")
+def questions(c=Depends(owned), user=Depends(ready), db=Depends(connection)):
+    from hashlib import sha256
+
+    from .papers import read
+
+    if active(db, user["id"]):
+        raise HTTPException(409, "Finish your examination before reviewing questions.")
+    return {"items": read(c["pool"]), "revision": sha256(c["pool"] or b"").hexdigest()}
+
+
+@router.post("/collections/{cid}/questions")
+def correct(data: Correction, c=Depends(owned), user=Depends(ready), db=Depends(connection)):
+    from .papers import seal
+
+    current = questions(c, user, db)
+    items = current["items"]
+    if data.revision != current["revision"] or data.index >= len(items):
+        raise HTTPException(409, "Questions changed. Reopen review.")
+    if data.text is None:
+        items.pop(data.index)
+    elif data.text.strip():
+        items[data.index]["text"] = data.text.strip()
+    else:
+        raise HTTPException(422, "Enter the corrected question.")
+    db.execute(
+        "UPDATE student_collections SET pool=%s,question_count=%s WHERE project_id=%s",
+        (seal(items), len(items), c["project_id"]),
+    )
+    return {"saved": True}
