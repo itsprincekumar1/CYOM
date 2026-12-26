@@ -112,3 +112,12 @@ async def upload(request:Request,response:Response,c=Depends(owned),db=Depends(c
         raise HTTPException(413,"Generate a paper before adding more files.")
     data=await documents.upload_body(request,pid)
     return documents.upload(request,response,data,pid,db)
+@router.post("/collections/{cid}/generate")
+def generate(c=Depends(owned),db=Depends(connection)):
+    from . import papers
+    return papers.generate(db,c)
+
+@router.post("/collections/{cid}/clear")
+def clear(c=Depends(owned),db=Depends(connection)):
+    db.execute("DELETE FROM documents WHERE project_id=%s AND status IN ('failed','quarantined','needs_ocr')",(c["project_id"],))
+    return {"cleared":True}
