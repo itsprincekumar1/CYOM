@@ -76,14 +76,14 @@ export default function Home() {
         {stage === "student" && <Student />}
         {stage === "verify" && (
           <section>
-            <h2>Confirm your email to continue</h2>
+            <h1 className="view-title">Confirm your email to continue</h1>
             <Recovery verify />
           </section>
         )}
         {demo && (
           <section>
             <small>Sample paper · Mathematics</small>
-            <h2>Try these on paper</h2>
+            <h1 className="view-title">Try these on paper</h1>
             <p>1. Solve 3x + 7 = 28.</p>
             <p>2. A square has perimeter 48 cm. Find its area.</p>
             <details>
@@ -143,7 +143,9 @@ export default function Home() {
         )}
         {(login || signup) && (
           <section className="narrow">
-            <h2>{signup ? "Create your account" : "Welcome back"}</h2>
+            <h1 className="view-title">
+              {signup ? "Create your account" : "Welcome back"}
+            </h1>
             <form
               onSubmit={async (e) => {
                 e.preventDefault();

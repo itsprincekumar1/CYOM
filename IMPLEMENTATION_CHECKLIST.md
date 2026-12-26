@@ -35,21 +35,25 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 11. Load approved catalog metadata and keep prompts hidden before start
 - [x] 11. Private bookmarks and post-attempt access to printable paper content
 - [x] 11. Validate approved records and prevent conflicting templates and embedded answer keys
+- [x] 11. Check search, bookmark filtering and printable sections in Chrome with a synthetic paper
 - [ ] 11. Populate approved board library and validate filters and PDF printing against real papers
 - [x] 12. Scrollable exam, review markers, question palette and text size controls
 - [x] 12. Temporary notes and subject-dependent arithmetic calculator
 - [x] 12. Record in-exam reports by attempt and display captured diagrams with zoom
-- [ ] 12. Verify complex diagram layout and reviewed content issue workflow
+- [x] 12. Queue reported library questions after the sitting and return private review status with a simulated provider
+- [ ] 12. Verify complex diagrams and report verdicts with real papers and a live provider
 - [x] 13. Server expiry, first reported tab switch and third reported fullscreen exit
 - [x] 13. Deduplicate repeated discipline events by attempt and event ID
 - [x] 13. Keep the timer running, restore review state and replay a fullscreen exit after reconnecting in Chrome
-- [ ] 13. Validate discipline events across mobile interruptions and deadline boundaries
+- [x] 13. Enforce server deadlines for late tab events and completed uploads in database tests
+- [ ] 13. Validate discipline events across real mobile interruptions
 - [x] 14. Lock paper and allow one PDF during a separate 30-minute window
 - [x] 14. Assemble camera images into one PDF on device (simulated input)
 - [x] 14. Resume an upload on a second authenticated client and revoke the previous session
 - [ ] 14. Real-device camera validation and mobile handover
 - [x] 15. Validate synthetic grades and delete encrypted sheet on success
-- [ ] 15. AI handwriting evaluation, partial credit, independent checks and sheet deletion
+- [x] 15. Test separate grading prompts and partial credit with synthetic responses and expire stale sheets
+- [ ] 15. Validate live handwriting and diagram grading against marked work and check sheet removal end to end
 - [x] 16. Store per-question marks and explanations and return attempt history
 - [x] 16. Historical charts, feedback, practice grades, estimated question viewing time and targeted retakes (synthetic attempts)
 - [x] 17. Clearly labelled fictional streak leaderboard
@@ -57,7 +61,9 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 18. Dashboard reminders, result notifications and countdowns
 - [x] 19. Automated landing accessibility checks in both themes at 360px and 1280px
 - [x] 19. Primary navigation in five languages and mobile performance-page accessibility checks
+- [x] 19. Localize exam rules in five languages and scan all eight main dashboard views with axe at mobile width
 - [ ] 19. Complete translation, native-speaker review and all-screen accessibility verification
 - [x] 20. Local PostgreSQL, frontend build and 390px onboarding journey
 - [x] 20. Two synthetic PDFs through the mobile exam and submission window
-- [ ] 20. Browser and integration coverage, CI and deployment readiness
+- [x] 20. Run GitHub CI for container builds, Compose configuration, database integration, document rendering and browser checks
+- [ ] 20. Verify end-to-end provider integration and deployment readiness in staging

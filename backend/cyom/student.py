@@ -171,10 +171,12 @@ def clear(c=Depends(owned), db=Depends(connection)):
 
 
 def expire(db):
+    db.execute("""UPDATE sittings SET state='incomplete',sheet=NULL WHERE state='submitted'
+    AND finished<=statement_timestamp()-interval '24 hours'""")
     db.execute("""UPDATE sittings SET state='upload',finished=deadline
-    WHERE state='writing' AND deadline<=now()""")
+    WHERE state='writing' AND deadline<=statement_timestamp()""")
     db.execute("""UPDATE sittings SET state='incomplete'
-    WHERE state='upload' AND finished+interval '30 minutes'<=now()""")
+    WHERE state='upload' AND finished+interval '30 minutes'<=statement_timestamp()""")
 
 
 def active(db, uid):
@@ -182,7 +184,7 @@ def active(db, uid):
     return db.execute(
         """SELECT s.id,s.paper_id,s.state,s.exits,j.subject, c.catalog_key,
     CASE WHEN s.state='writing' THEN s.deadline ELSE s.finished+interval '30 minutes' END AS ends,
-    now() AS clock,CASE WHEN s.state='writing' THEN p.snapshot END AS snapshot
+    statement_timestamp() AS clock,CASE WHEN s.state='writing' THEN p.snapshot END AS snapshot
     FROM sittings s JOIN papers p ON p.id=s.paper_id JOIN projects j ON j.id=p.project_id JOIN student_collections c ON c.project_id=j.id WHERE s.student_id=%s
     AND s.state IN ('writing','upload') FOR UPDATE OF s""",
         (uid,),
@@ -267,6 +269,9 @@ async def submit(sid: UUID, request: Request, user=Depends(ready), db=Depends(co
         raise HTTPException(503, "Grading is not configured. Your answer sheet has not been stored.")
 
     body = await documents.upload_body(request, None)
+    # Start the submission transaction when the complete body is available.
+    db.commit()
+    current(request, db)
     row = active(db, user["id"])
     if not row or row["id"] != sid or row["state"] != "upload":
         raise HTTPException(409, "Submission window closed.")
@@ -290,8 +295,9 @@ async def submit(sid: UUID, request: Request, user=Depends(ready), db=Depends(co
 def history(user=Depends(ready), db=Depends(connection)):
     expire(db)
     return db.execute(
-        """SELECT s.id,s.started,s.finished,s.state,s.result,s.viewed,p.marks,j.name,j.subject, ARRAY(SELECT position+1 FROM question_flags WHERE sitting_id=s.id ORDER BY position) as reports
-    FROM sittings s JOIN papers p ON p.id=s.paper_id JOIN projects j ON j.id=p.project_id
+        """SELECT s.id,s.started,s.finished,s.state,s.result,s.viewed,p.marks,j.name,j.subject, ARRAY(SELECT position+1 FROM question_flags WHERE sitting_id=s.id ORDER BY position) as reports,
+    c.catalog_key IS NOT NULL AS predefined, (SELECT json_object_agg(position+1,verdict) FROM question_flags WHERE sitting_id=s.id) AS reviews
+    FROM sittings s JOIN papers p ON p.id=s.paper_id JOIN projects j ON j.id=p.project_id JOIN student_collections c ON c.project_id=j.id
     WHERE s.student_id=%s ORDER BY started DESC""",
         (user["id"],),
     ).fetchall()

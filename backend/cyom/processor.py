@@ -178,11 +178,14 @@ def run_once():
 
 
 if __name__ == "__main__":
-    from . import evaluate
+    from . import evaluate, issues
 
     while True:
         try:
-            if not run_once() and not evaluate.run_once():
+            work = run_once()
+            graded = evaluate.run_once()
+            checked = issues.run_once()
+            if not (work or graded or checked):
                 time.sleep(2)
         except psycopg.Error:
             LOG.warning("Job database unavailable")

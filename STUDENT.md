@@ -48,6 +48,12 @@ Only enable CYOM_AI_EXTRACTION=1 with an approved CYOM_VISION provider. When loc
 
 ### Release checks
 
+The worker reviews reports about library questions after the sitting and upload window close. It sends the reported question to the configured vision provider without student identity or answers. The private verdict appears in attempt history and cannot change a score. Three failed calls mark the review unavailable.
+
+The second grading pass uses a separate prompt without the first score. Set `CYOM_REVIEW_MODEL` to use a different model on the same endpoint. Otherwise both passes use the primary model. Validate both passes on permitted handwritten work before relying on their estimates.
+
+Successful grading clears the encrypted answer sheet. As a fallback, the expiry sweep clears ungraded submitted sheets 24 hours after the writing period ends and marks the attempt incomplete. Keep the API service running for scheduled cleanup.
+
 Run python -m cyom.preflight from backend with the deployment environment loaded. It does not contact providers or reveal their values. It exits nonzero on missing configuration. Passing this check only establishes configuration presence. Complete a live test in an approved test tenant before launch.
 
 The optional profile photo is reduced to a 160-pixel encrypted thumbnail without EXIF data. Students can remove it and retrieve it with their account export. Age bands are derived from date of birth.

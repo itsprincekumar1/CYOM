@@ -1,3 +1,4 @@
+import { locale } from "./locale";
 import { useState, useEffect } from "react";
 import { api } from "./client";
 type Mark = {
@@ -17,13 +18,22 @@ type Attempt = {
   finished: string;
   state: string;
   reports?: number[];
+  predefined?: boolean;
+  reviews?: Record<string, string | null>;
   viewed?: number[];
   result?: { items: Mark[]; total: number; maximum: number };
 };
 function percent(n: number, d: number) {
   return d ? Math.round((100 * n) / d) + "%" : "—";
 }
-export default function History({ charts }: { charts: boolean }) {
+export default function History({
+  charts,
+  language,
+}: {
+  charts: boolean;
+  language: string;
+}) {
+  const { t } = locale(language);
   const [entries, set] = useState<Attempt[]>([]),
     [err, fail] = useState("");
   useEffect(() => {
@@ -51,7 +61,7 @@ export default function History({ charts }: { charts: boolean }) {
   }
   return (
     <>
-      <h1 className="view-title">{charts ? "Performance" : "Results"}</h1>
+      <h1 className="view-title">{t(charts ? "Performance" : "Results")}</h1>
       {err && <p role="alert">{err}</p>}
       {charts && (
         <section>
@@ -111,7 +121,21 @@ export default function History({ charts }: { charts: boolean }) {
               </small>
               <h2>{x.name}</h2>
               {!!x.reports?.length && (
-                <p>Reported questions · {x.reports.join(", ")}</p>
+                <div>
+                  <p>Reported questions · {x.reports.join(", ")}</p>
+                  {x.predefined ? (
+                    x.reports.map((n) => (
+                      <p key={n}>
+                        Question {n} · AI review · {x.reviews?.[n] || "pending"}
+                      </p>
+                    ))
+                  ) : (
+                    <p>
+                      Use Advanced review in My Exams to correct or delete a
+                      question for future papers.
+                    </p>
+                  )}
+                </div>
               )}
               {["incorrect", "unanswered"]
                 .filter((k) => count(k) > 0)

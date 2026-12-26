@@ -670,6 +670,14 @@ def test_student_paper(database, monkeypatch):
     assert b.get("/student/history").json()[0]["result"]["total"] == 2
     with psycopg.connect(accounts.DATABASE_URL) as db:
         assert db.execute("SELECT sheet FROM sittings WHERE id=%s", (sid,)).fetchone()[0] is None
+    with psycopg.connect(accounts.DATABASE_URL) as db:
+        db.execute(
+            "UPDATE sittings SET state='submitted',finished=now()-interval '25 hours',sheet=%s WHERE id=%s",
+            (b"stale", sid),
+        )
+    assert b.get("/student/history").json()[0]["state"] == "incomplete"
+    with psycopg.connect(accounts.DATABASE_URL) as db:
+        assert db.execute("SELECT sheet FROM sittings WHERE id=%s", (sid,)).fetchone()[0] is None
     prefs = dict(grade=10, board="UP", subjects=["Mathematics"], minutes=30, goal="Term", target=None)
     assert b.post("/student/preferences", json=prefs).status_code == 409
     assert b.get("/student/history").json()
@@ -726,8 +734,15 @@ def test_student_paper(database, monkeypatch):
     library_id = b.post("/student/library/demo").json()["id"]
     attempt = b.post("/student/papers/" + library_id + "/start").json()["id"]
     assert b.get("/student/library/demo/print").status_code == 403
+    from cyom import issues
+
+    assert b.post("/student/report/" + attempt + "/0").is_success
+    monkeypatch.setattr(issues, "inspect", lambda question: "ambiguous")
+    assert not issues.run_once()
     assert b.post("/student/sittings/" + attempt + "/finish").is_success
     assert b.post("/student/abandon/" + attempt).is_success
+    assert issues.run_once()
+    assert b.get("/student/history").json()[0]["reviews"] == {"1": "ambiguous"}
     assert b.get("/student/library/demo/print").json()[0]["text"] == "Private prompt"
 
     with psycopg.connect(accounts.DATABASE_URL) as db:
@@ -747,6 +762,13 @@ def test_student_paper(database, monkeypatch):
     assert b.post("/student/viewing/" + current, json={"seconds": [1]}).is_success
     assert b.get("/student/history").json()[0]["viewed"] == [1]
     assert b.post("/student/viewing/" + current, json={"seconds": [-5]}).status_code == 422
+    with psycopg.connect(accounts.DATABASE_URL) as db:
+        db.execute("UPDATE sittings SET deadline=now() WHERE id=%s", (current,))
+    assert b.post("/student/sittings/" + current + "/tab").json()["state"] == "upload"
+    with psycopg.connect(accounts.DATABASE_URL) as db:
+        db.execute("UPDATE sittings SET finished=now()-interval '30 minutes' WHERE id=%s", (current,))
+    assert b.post("/student/submit/" + current, content=f.getvalue()).status_code == 409
+    assert b.get("/student/active").json()["state"] == "closed"
 
 
 def test_federation(database, monkeypatch):

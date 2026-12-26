@@ -231,3 +231,21 @@ h1.view-title {
   font-size: clamp(28px, 4vw, 40px);
   line-height: 1.2;
 }
+main:has(.exam) > header {
+  display: none;
+}
+.screen-reader {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:lang(ur),
+:lang(hi),
+:lang(pa),
+:lang(sa) {
+  letter-spacing: normal;
+  line-height: 1.65;
+}

@@ -1,4 +1,4 @@
-import { locale } from "./locale";
+import { instructions, locale } from "./locale";
 import Figure from "./Figure";
 import ExamTools from "./ExamTools";
 import Scanner from "./Scanner";
@@ -228,18 +228,14 @@ export default function Exam({
         {error && <p role="alert">{error}</p>}
         {!s ? (
           <section>
-            <h2>{t("Exam instructions")}</h2>
+            <h1 className="view-title">{t("Exam instructions")}</h1>
             {grading === false && (
               <p role="alert">
                 Grading is unavailable on this server. You can take the timed
                 exam, but cannot upload answers or receive a score.
               </p>
             )}
-            <p>
-              Write all answers on paper using the displayed numbers. No pauses.
-              Switching tabs once or leaving fullscreen three times ends the
-              exam. After finishing you have 30 minutes to upload one PDF.
-            </p>
+            <p>{instructions(language)}</p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -270,6 +266,9 @@ export default function Exam({
           </section>
         ) : (
           <>
+            {s.state === "writing" && (
+              <h1 className="screen-reader">{t("My Exams")}</h1>
+            )}
             <div className="bar row">
               <b style={{ color: seconds <= 300 ? "#e64949" : "inherit" }}>
                 {new Date(seconds * 1000).toISOString().slice(11, 19)}
@@ -325,7 +324,7 @@ export default function Exam({
               <p>Time is up. Checking submission status…</p>
             ) : s.state === "upload" ? (
               <section>
-                <h2>{t("Submit your answer sheet")}</h2>
+                <h1 className="view-title">{t("Submit your answer sheet")}</h1>
                 <p>
                   Using another phone? Sign in there with this account and
                   select Resume. This session ends when you sign in there. The
@@ -476,7 +475,7 @@ export default function Exam({
                         })
                       }
                     >
-                      {reports.includes(i) ? "Reported" : "Report question"}
+                      {reports.includes(i) ? "Reported" : t("Report question")}
                     </button>
                     <hr />
                   </div>

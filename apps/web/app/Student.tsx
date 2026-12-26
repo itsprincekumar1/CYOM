@@ -136,7 +136,7 @@ function Setup({ done }: { done: (p: Profile) => void }) {
   return (
     <section className="narrow">
       <small>Step {step + 1} of 5</small>
-      <h2>{steps[step]}</h2>
+      <h1 className="view-title">{steps[step]}</h1>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -489,7 +489,12 @@ export default function Student() {
           </div>
         </>
       )}
-      {tab === "Settings" && <Account />}
+      {tab === "Settings" && (
+        <>
+          <h1 className="view-title">{t("Settings")}</h1>
+          <Account />
+        </>
+      )}
       {tab === "Profile" && (
         <section>
           <h1 className="view-title">{p.name}</h1>
@@ -620,7 +625,7 @@ export default function Student() {
       )}
       {tab === "Create Mock" && (
         <section>
-          <h2>{t("Start a collection")}</h2>
+          <h1 className="view-title">{t("Start a collection")}</h1>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -654,7 +659,11 @@ export default function Student() {
       )}
       {["Home", "My Exams"].includes(tab) && (
         <>
-          <h2>My exams</h2>
+          {tab === "Home" ? (
+            <h2>{t("My Exams")}</h2>
+          ) : (
+            <h1 className="view-title">{t("My Exams")}</h1>
+          )}
           {!list.length && <p>Create a collection to save your first mock.</p>}
           {list.map((c) => (
             <section key={c.id}>
@@ -739,7 +748,7 @@ export default function Student() {
                       })
                     }
                   >
-                    Generate mock
+                    {t("Generate mock")}
                   </button>
                   {c.question_count > 0 && (
                     <Review cid={c.id} refresh={refresh} />
@@ -760,10 +769,15 @@ export default function Student() {
         </>
       )}
       {tab === "Mock Tests" && (
-        <Library board={p.board} grade={p.grade} start={start} />
+        <Library
+          language={p.language}
+          board={p.board}
+          grade={p.grade}
+          start={start}
+        />
       )}
       {["Performance", "Results"].includes(tab) && (
-        <History charts={tab === "Performance"} />
+        <History language={p.language} charts={tab === "Performance"} />
       )}
     </div>
   );

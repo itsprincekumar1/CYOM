@@ -190,3 +190,18 @@ export function locale(language: string) {
     t: (label: string) => copies[language]?.[actions.indexOf(label)] ?? label,
   };
 }
+
+const rules: Record<string, string> = {
+  English:
+    "Write all answers on paper using the displayed numbers. No pauses. Switching tabs once or leaving fullscreen three times ends the exam. After finishing you have 30 minutes to upload one PDF.",
+  Hindi:
+    "दिए गए प्रश्न क्रमांक के अनुसार सभी उत्तर कागज़ पर लिखें। समय नहीं रोका जा सकता। एक बार टैब बदलने या तीन बार पूर्ण स्क्रीन से बाहर निकलने पर परीक्षा समाप्त हो जाएगी। इसके बाद एक पीडीएफ़ अपलोड करने के लिए 30 मिनट मिलेंगे।",
+  Urdu: "دیے گئے سوال نمبروں کے مطابق تمام جوابات کاغذ پر لکھیں۔ وقت نہیں روکا جا سکتا۔ ایک بار ٹیب بدلنے یا تین بار فل اسکرین سے نکلنے پر امتحان ختم ہو جائے گا۔ امتحان کے بعد ایک پی ڈی ایف اپ لوڈ کرنے کے لیے 30 منٹ ملیں گے۔",
+  Punjabi:
+    "ਦਿੱਤੇ ਗਏ ਪ੍ਰਸ਼ਨ ਨੰਬਰਾਂ ਅਨੁਸਾਰ ਸਾਰੇ ਉੱਤਰ ਕਾਗਜ਼ ਉੱਤੇ ਲਿਖੋ। ਸਮਾਂ ਨਹੀਂ ਰੋਕਿਆ ਜਾ ਸਕਦਾ। ਇੱਕ ਵਾਰ ਟੈਬ ਬਦਲਣ ਜਾਂ ਤਿੰਨ ਵਾਰ ਪੂਰੀ ਸਕਰੀਨ ਤੋਂ ਬਾਹਰ ਜਾਣ ਨਾਲ ਪ੍ਰੀਖਿਆ ਖ਼ਤਮ ਹੋ ਜਾਵੇਗੀ। ਇਸ ਤੋਂ ਬਾਅਦ ਇੱਕ ਪੀਡੀਐਫ ਅੱਪਲੋਡ ਕਰਨ ਲਈ 30 ਮਿੰਟ ਮਿਲਣਗੇ।",
+  Sanskrit:
+    "प्रदर्शितप्रश्नक्रमाङ्कानुसारं सर्वाण्युत्तराणि पत्रे लिखतु। समयगणना न स्थग्यते। एकवारं ट्याब्-परिवर्तने त्रिवारं वा पूर्णपटलात् निर्गमने परीक्षा समाप्यते। तदनन्तरम् एकस्य पीडीएफ्-पत्रस्य प्रेषणाय त्रिंशत् निमेषाः लभ्यन्ते।",
+};
+export function instructions(language: string) {
+  return rules[language] || rules.English;
+}

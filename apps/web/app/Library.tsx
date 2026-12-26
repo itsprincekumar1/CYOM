@@ -1,3 +1,4 @@
+import { locale } from "./locale";
 import { useState, useEffect } from "react";
 import { api } from "./client";
 type Paper = {
@@ -16,14 +17,17 @@ type Paper = {
   difficulty: string;
 };
 export default function Library({
+  language,
   board,
   grade,
   start,
 }: {
   board: string;
   grade: number;
+  language: string;
   start: (id: string) => void;
 }) {
+  const { t } = locale(language);
   const [papers, set] = useState<Paper[]>([]),
     [b, select] = useState(board),
     [g, choose] = useState(grade),
@@ -47,7 +51,7 @@ export default function Library({
   );
   return (
     <section>
-      <h2>Mock tests</h2>
+      <h1 className="view-title">{t("Mock Tests")}</h1>
       <div className="row">
         <label>
           Board
@@ -86,7 +90,7 @@ export default function Library({
       {!matches.length && <p>No approved papers match your selection yet.</p>}
       {matches.map((x) => (
         <article key={x.id}>
-          <h3>{x.title}</h3>
+          <h2>{x.title}</h2>
           <p>
             {x.subject} · {x.type} · {x.difficulty} · {x.count} questions ·{" "}
             {x.minutes} minutes · {x.marks} marks
@@ -119,17 +123,22 @@ export default function Library({
                   frame.style.cssText =
                     "position:fixed;left:-10000px;top:0;width:800px;height:1000px";
                   frame.title = "Printable examination";
+                  frame.tabIndex = -1;
+                  frame.setAttribute("aria-hidden", "true");
                   document.body.append(frame);
                   const doc = frame.contentDocument!;
                   doc.title = x.title;
+                  const main = doc.createElement("main");
+                  main.setAttribute("aria-label", "Printable examination");
+                  doc.body.append(main);
                   const heading = doc.createElement("h1");
                   heading.textContent = x.title;
-                  doc.body.append(heading);
+                  main.append(heading);
                   for (const [i, q] of rows.entries()) {
                     if (q.section !== rows[i - 1]?.section) {
                       const title = doc.createElement("h2");
                       title.textContent = q.section;
-                      doc.body.append(title);
+                      main.append(title);
                     }
                     const p = doc.createElement("p");
                     p.style.breakInside = "avoid";
@@ -150,7 +159,7 @@ export default function Library({
                       p.append(picture);
                       await picture.decode();
                     }
-                    doc.body.append(p);
+                    main.append(p);
                   }
                   frame.contentWindow!.print();
                   setTimeout(() => frame.remove(), 60000);

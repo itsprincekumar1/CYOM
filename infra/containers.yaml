@@ -12,6 +12,7 @@ x-backend: &backend
     SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     MAIL_FROM: ${MAIL_FROM:-}
     CYOM_VISION_URL: ${CYOM_VISION_URL:-}
+    CYOM_REVIEW_MODEL: ${CYOM_REVIEW_MODEL:-}
     CYOM_VISION_MODEL: ${CYOM_VISION_MODEL:-}
     CYOM_VISION_KEY: ${CYOM_VISION_KEY:-}
   volumes: ["${CLAM_DB:?Supply a directory of updated ClamAV signatures}:/var/lib/clamav:ro"]

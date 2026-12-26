@@ -59,6 +59,32 @@ const { AxeBuilder } = require("@axe-core/playwright");
           },
           "/student/history": rows,
           "/student/collections": [],
+          "/student/library": [
+            {
+              id: "demo",
+              grade: 9,
+              board: "UP",
+              title: "Synthetic geometry",
+              subject: "Mathematics",
+              type: "Unit",
+              difficulty: "easy",
+              minutes: 10,
+              count: 1,
+              marks: 2,
+              syllabus: "Triangles",
+              download: true,
+              saved: true,
+            },
+          ],
+          "/student/library/demo/print": [
+            {
+              text: "Calculate the perimeter.",
+              section: "Section A",
+              marks: 2,
+              subparts: [],
+              options: [],
+            },
+          ],
           "/student/active": { state: "closed" },
         }[path] || {};
       return route.fulfill({ json });
@@ -85,6 +111,37 @@ const { AxeBuilder } = require("@axe-core/playwright");
     await expect(page.locator("progress")).toHaveCount(10);
     const violations = await new AxeBuilder({ page }).analyze();
     expect(violations.violations.map((v) => v.id)).toEqual([]);
+    for (const name of [
+      "Home",
+      "Mock Tests",
+      "Create Mock",
+      "My Exams",
+      "Results",
+      "Profile",
+      "Settings",
+    ]) {
+      await button(name).click();
+      await expect(page.locator("h1")).toHaveCount(1);
+      const scan = await new AxeBuilder({ page }).analyze();
+      expect(
+        scan.violations.map((v) => [name, v.id, v.nodes[0]?.target]),
+      ).toEqual([]);
+      if (name === "Mock Tests") {
+        await page.getByLabel("Search papers").fill("Biology");
+        await expect(page.getByText("Synthetic geometry")).toHaveCount(0);
+        await page.getByLabel("Search papers").fill("Triangles");
+        await page.getByLabel("Bookmarks only").check();
+        await expect(page.getByText("Synthetic geometry")).toBeVisible();
+        await button("Print / Save PDF").click();
+        const printed = page.frameLocator(
+          'iframe[title="Printable examination"]',
+        );
+        await expect(printed.locator("body")).toContainText(
+          "Calculate the perimeter.",
+        );
+        await expect(printed.locator("h2")).toHaveText("Section A");
+      }
+    }
     for (const [l, name] of Object.entries({
       Hindi: "होम",
       Urdu: "ہوم",
