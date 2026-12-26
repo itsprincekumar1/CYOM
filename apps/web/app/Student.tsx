@@ -22,6 +22,7 @@ type Collection = {
   name: string;
   subject: string;
   question_count: number;
+  catalog_key?: string;
   files: string[];
   papers: { id: string; count: number; minutes: number; marks: number }[];
 };
@@ -488,64 +489,77 @@ export default function Student() {
                 {c.subject} · {c.question_count} saved questions
               </small>
               <h2>{c.name}</h2>
-              <label>
-                Add up to 20 papers · PDF or DOCX · 20 MiB each
-                <input
-                  type="file"
-                  multiple
-                  accept=".pdf,.docx"
-                  disabled={busy}
-                  onChange={(e) => {
-                    const files = Array.from(e.target.files || []);
-                    e.target.value = "";
-                    void run(async () => {
-                      if (
-                        files.length + c.files.length > 20 ||
-                        files.some((f) => f.size > 20971520)
-                      )
-                        throw Error("Check file count and size.");
-                      for (const f of files)
+              {!c.catalog_key && (
+                <>
+                  <label>
+                    Add up to 20 papers · PDF or DOCX · 20 MiB each
+                    <input
+                      type="file"
+                      multiple
+                      accept=".pdf,.docx"
+                      disabled={busy}
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files || []);
+                        e.target.value = "";
+                        void run(async () => {
+                          if (
+                            files.length + c.files.length > 20 ||
+                            files.some((f) => f.size > 20971520)
+                          )
+                            throw Error("Check file count and size.");
+                          for (const f of files)
+                            await api(
+                              "/student/collections/" + c.id + "/upload",
+                              f,
+                            );
+                        });
+                      }}
+                    />
+                  </label>
+                  <p>
+                    {busy
+                      ? "Updating…"
+                      : c.files.length
+                        ? c.files.join(" · ")
+                        : ""}
+                  </p>
+                  {c.files.length > 0 && (
+                    <button
+                      onClick={() =>
+                        run(async () => {
+                          if (
+                            confirm(
+                              "Delete all pending files in this collection? Saved questions and mocks will stay.",
+                            )
+                          )
+                            await api(
+                              "/student/collections/" + c.id + "/clear",
+                              {},
+                            );
+                        })
+                      }
+                    >
+                      Discard pending uploads
+                    </button>
+                  )}
+                  <button
+                    disabled={busy || !(c.files.length || c.question_count)}
+                    onClick={() =>
+                      run(async () => {
                         await api(
-                          "/student/collections/" + c.id + "/upload",
-                          f,
-                        );
-                    });
-                  }}
-                />
-              </label>
-              <p>
-                {busy ? "Updating…" : c.files.length ? c.files.join(" · ") : ""}
-              </p>
-              {c.files.length > 0 && (
-                <button
-                  onClick={() =>
-                    run(async () => {
-                      if (
-                        confirm(
-                          "Delete all pending files in this collection? Saved questions and mocks will stay.",
-                        )
-                      )
-                        await api(
-                          "/student/collections/" + c.id + "/clear",
+                          "/student/collections/" + c.id + "/generate",
                           {},
                         );
-                    })
-                  }
-                >
-                  Discard pending uploads
-                </button>
+                      })
+                    }
+                  >
+                    Generate mock
+                  </button>
+                  {c.question_count > 0 && (
+                    <Review cid={c.id} refresh={refresh} />
+                  )}
+                </>
               )}
-              <button
-                disabled={busy || !(c.files.length || c.question_count)}
-                onClick={() =>
-                  run(async () => {
-                    await api("/student/collections/" + c.id + "/generate", {});
-                  })
-                }
-              >
-                Generate mock
-              </button>
-              {c.question_count > 0 && <Review cid={c.id} refresh={refresh} />}
               {c.papers.map((x, i) => (
                 <div className="row" key={x.id}>
                   Mock {c.papers.length - i} · {x.count} questions · {x.minutes}{" "}

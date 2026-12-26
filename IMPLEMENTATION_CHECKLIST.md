@@ -16,28 +16,35 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 8. Filter common English headers, answer keys, instructions and standalone OR separators
 - [x] 8. Reject conflicting subject headings and recognized mismatched terms
 - [x] 8. Edit and delete saved question prompts without modifying saved papers
+- [x] 8. Keep explicitly numbered English passage ranges together across pages
 - [ ] 8. Comprehensive subject verification, OCR fallback, exact grouped questions and diagrams
 - [x] 9. Normalize numerical variants and count recurring questions
 - [ ] 9. Semantic and numeric deduplication with frequency tracking
 - [x] 10. Automatic section-aware generation and temporary source cleanup
 - [ ] 10. Strict board templates and adjusted timing validated against approved papers
 - [x] 11. Load approved catalog metadata and keep prompts hidden before start
-- [ ] 11. Approved board library, filters, bookmarks and downloads
+- [x] 11. Private bookmarks and post-attempt access to printable paper content
+- [ ] 11. Populate approved board library and validate filters and PDF printing against real papers
 - [x] 12. Scrollable exam, review markers, question palette and text size controls
-- [ ] 12. Calculator, question reporting, diagram zoom and scratchpad
+- [x] 12. Temporary notes and subject-dependent arithmetic calculator
+- [ ] 12. Question reporting and diagram zoom
 - [x] 13. Server expiry, first reported tab switch and third reported fullscreen exit
 - [ ] 13. Server deadlines, offline recovery and discipline policies
 - [x] 14. Lock paper and allow one PDF during a separate 30-minute window
-- [ ] 14. 30-minute submission window, camera scanner and mobile handover
+- [x] 14. Assemble camera images into one PDF on device (simulated input)
+- [ ] 14. Real-device camera validation and secure mobile handover
 - [x] 15. Validate synthetic grades and delete encrypted sheet on success
 - [ ] 15. AI handwriting evaluation, partial credit, independent checks and sheet deletion
 - [x] 16. Store per-question marks and explanations and return attempt history
 - [ ] 16. Results, charts, feedback and targeted retakes
-- [ ] 17. Streaks, badges, XP and demo leaderboard
+- [x] 17. Clearly labelled fictional streak leaderboard
+- [ ] 17. Verify streaks, badges and XP against historical graded attempts
 - [ ] 18. Reminders, notifications and countdowns
+- [x] 19. Automated landing accessibility checks in both themes at 360px and 1280px
 - [ ] 19. Five-language support and accessibility verification
 - [x] 20. Local PostgreSQL, frontend build and 390px onboarding journey
 - [x] 20. Two synthetic PDFs through the mobile exam and submission window
 - [ ] 20. Browser and integration coverage, CI and deployment readiness
+
 
 

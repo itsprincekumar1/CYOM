@@ -3,6 +3,8 @@ import { api } from "./client";
 type Paper = {
   id: string;
   title: string;
+  saved: boolean;
+  download: boolean;
   board: string;
   grade: number;
   subject: string;
@@ -80,6 +82,59 @@ export default function Library({
             {x.minutes} minutes · {x.marks} marks
           </p>
           <p>{x.syllabus}</p>
+          <button
+            className="ghost"
+            aria-pressed={x.saved}
+            onClick={() =>
+              api("/student/library/" + x.id + "/bookmark", {})
+                .then((r) =>
+                  set((prev) =>
+                    prev.map((y) =>
+                      x.id === y.id ? { ...y, saved: r.saved } : y,
+                    ),
+                  ),
+                )
+                .catch((e) => fail(e.message))
+            }
+          >
+            {x.saved ? "Bookmarked" : "Bookmark"}
+          </button>
+          {x.download && (
+            <button
+              className="ghost"
+              onClick={async () => {
+                try {
+                  const rows = await api("/student/library/" + x.id + "/print");
+                  const frame = document.createElement("iframe");
+                  frame.hidden = true;
+                  document.body.append(frame);
+                  const doc = frame.contentDocument!;
+                  doc.title = x.title;
+                  const heading = doc.createElement("h1");
+                  heading.textContent = x.title;
+                  doc.body.append(heading);
+                  for (const [i, q] of rows.entries()) {
+                    const p = doc.createElement("p");
+                    p.dir = "auto";
+                    p.style.whiteSpace = "pre-wrap";
+                    p.textContent = [
+                      i + 1 + ". " + q.text + " [" + q.marks + "]",
+                      ...[...q.options, ...q.subparts].map(
+                        (z) => z.label + ". " + z.text,
+                      ),
+                    ].join("\n");
+                    doc.body.append(p);
+                  }
+                  frame.contentWindow!.print();
+                  setTimeout(() => frame.remove(), 60000);
+                } catch (e) {
+                  fail(String(e));
+                }
+              }}
+            >
+              Print / Save PDF
+            </button>
+          )}
           <button
             onClick={() =>
               api("/student/library/" + x.id, {})

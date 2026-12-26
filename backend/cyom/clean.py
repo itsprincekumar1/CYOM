@@ -52,6 +52,7 @@ def extract(pages, subject):
     check_subject(text, subject)
     lines = []
     skipping = False
+    group_end = 0
     for raw in text.splitlines():
         line = raw.strip()
         if not line or NOISE.match(line):
@@ -65,6 +66,25 @@ def extract(pages, subject):
             skipping = False
         if skipping:
             continue
+        if re.match(r"(?i)^(?:read|study|case study|passage).*", line):
+            span = re.search(r"(?i)questions?\s+(\d{1,3})\s*(?:[–—-]|to)\s*(\d{1,3})", line)
+            if span and int(span[2]) >= int(span[1]):
+                group_end = int(span[2])
+                lines.append("9998. " + line)
+                continue
+        if group_end:
+            sub = START.match(line)
+            if sub:
+                number = int(next(x for x in sub.groups()[:3] if x))
+                if number <= group_end:
+                    lines.append("(" + str(number) + ") " + sub[4])
+                    if number == group_end:
+                        group_end = 0
+                    continue
+                group_end = 0
+            else:
+                lines.append(line)
+                continue
         if line == "OR":
             lines.append("9999.")
             continue
@@ -86,4 +106,14 @@ def extract(pages, subject):
             continue
         if q["text"] or q["subparts"]:
             result.append(q)
-    return result
+    grouped = []
+    for q in result:
+        if grouped and grouped[-1]["number"] == "9998" and q["number"].isdigit():
+            span = re.search(r"(?i)questions?\s+(\d{1,3})\s*(?:[–—-]|to)\s*(\d{1,3})", grouped[-1]["text"])
+            if span and int(span[1]) <= int(q["number"]) <= int(span[2]):
+                parts = [q["text"]] + [f"({x['label']}) {x['text']}" for x in q["options"] + q["subparts"]]
+                grouped[-1]["subparts"].append({"label": q["number"], "text": " ".join(parts)})
+                grouped[-1]["marks"] = (grouped[-1]["marks"] or 0) + (q["marks"] or 1)
+                continue
+        grouped.append(q)
+    return grouped

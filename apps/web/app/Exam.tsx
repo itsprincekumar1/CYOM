@@ -1,3 +1,4 @@
+import ExamTools from "./ExamTools";
 import Scanner from "./Scanner";
 import { useState, useEffect } from "react";
 import { api } from "./client";
@@ -6,6 +7,7 @@ type Sitting = {
   state: string;
   id: string;
   clock: string;
+  calculator: boolean;
   ends: string;
   exits: number;
   questions: {
@@ -307,6 +309,7 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
                     ))}
                   </div>
                 </details>
+                <ExamTools calculator={s.calculator} />
                 {s.questions.map((q, i) => (
                   <div
                     key={i}

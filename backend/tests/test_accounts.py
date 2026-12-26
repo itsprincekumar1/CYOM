@@ -700,3 +700,12 @@ def test_student_paper(database, monkeypatch):
     assert b.get(review).status_code == 409
     assert b.post("/student/sittings/" + original["id"] + "/finish").is_success
     assert b.post("/student/abandon/" + original["id"]).is_success
+    assert b.post("/student/library/demo/bookmark").json()["saved"]
+    assert b.get("/student/library").json()[0]["saved"]
+    assert b.get("/student/library/demo/print").status_code == 403
+    library_id = b.post("/student/library/demo").json()["id"]
+    attempt = b.post("/student/papers/" + library_id + "/start").json()["id"]
+    assert b.get("/student/library/demo/print").status_code == 403
+    assert b.post("/student/sittings/" + attempt + "/finish").is_success
+    assert b.post("/student/abandon/" + attempt).is_success
+    assert b.get("/student/library/demo/print").json()[0]["text"] == "Private prompt"

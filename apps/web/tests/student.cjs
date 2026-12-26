@@ -85,6 +85,12 @@ const fs = require("node:fs"),
       await page.getByRole("checkbox").check();
       await click("Start examination");
       await expect(page.locator("[data-question]")).toHaveCount(3);
+      await page.getByText("Rough work and calculator").click();
+      await page.locator("textarea").fill("scratch");
+      await page.getByLabel("First number").fill("12");
+      await page.getByLabel("Second number").fill("7");
+      await click("Calculate");
+      await expect(page.locator("output")).toHaveText("19");
       await expect(page.getByText(/must never appear/)).toHaveCount(0);
       await page
         .getByRole("button", { name: "Attempted", exact: true })
@@ -101,7 +107,34 @@ const fs = require("node:fs"),
       await page.getByRole("checkbox").check();
       await click("Resume");
       await expect(page.getByText("Submit your answer sheet")).toBeVisible();
-      await page.evaluate(() => document.exitFullscreen().catch(() => {}));
+      await page.getByText("Scan pages with your camera").click();
+      let size = 0;
+      await page.route("**/api/student/submit/*", async (route) => {
+        const data = route.request().postDataBuffer();
+        size = (await PDFDocument.load(data)).getPageCount();
+        await route.fulfill({
+          status: 503,
+          json: { detail: "Scanner test complete" },
+        });
+      });
+      const photo = await page.screenshot();
+      for (let n = 0; n < 2; n++)
+        await page
+          .locator("[capture]")
+          .setInputFiles({
+            name: "p" + n + ".png",
+            mimeType: "image/png",
+            buffer: photo,
+          });
+      await click("Submit 2 pages as one PDF");
+      await expect(page.getByText(/Scanner test complete/)).toBeVisible();
+      expect(size).toBe(2);
+      page.once("dialog", (d) => d.accept());
+      await click("End without submission");
+      await expect(page.getByText(/incomplete/)).toBeVisible();
+      await click("Performance");
+      await page.getByText(/Demo streak leaderboard/).click();
+      await expect(page.getByText(/Sky ·/)).toBeVisible();
       await page.request.post("http://localhost:3000/api/account/delete", {
         headers: { "X-CYOM": "1", Origin: "http://localhost:3000" },
         data: { password },

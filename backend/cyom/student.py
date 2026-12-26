@@ -112,7 +112,7 @@ def create(data: Collection, user=Depends(ready), db=Depends(connection)):
 @router.get("/collections")
 def listing(user=Depends(ready), db=Depends(connection)):
     return db.execute(
-        """SELECT p.id,p.name,p.subject,c.question_count,
+        """SELECT p.id,p.name,p.subject,c.question_count,c.catalog_key,
     ARRAY(SELECT status FROM documents WHERE project_id=p.id) AS files,
     ARRAY(SELECT json_build_object('id',id,'minutes',minutes,'marks',marks,'count',question_count)
     FROM papers WHERE project_id=p.id ORDER BY created_at DESC) AS papers
@@ -135,6 +135,8 @@ def owned(cid: UUID, user=Depends(ready), db=Depends(connection)):
 
 @router.post("/collections/{cid}/upload")
 async def upload(request: Request, response: Response, c=Depends(owned), db=Depends(connection)):
+    if c["catalog_key"]:
+        raise HTTPException(403, "Create a separate collection for uploads.")
     if not request.headers.get("x-filename", "").lower().endswith((".pdf", ".docx")):
         raise HTTPException(415, "Select PDF or DOCX.")
     pid = c["project_id"]
@@ -170,10 +172,10 @@ def expire(db):
 def active(db, uid):
     expire(db)
     return db.execute(
-        """SELECT s.id,s.paper_id,s.state,s.exits,
+        """SELECT s.id,s.paper_id,s.state,s.exits,j.subject, c.catalog_key,
     CASE WHEN s.state='writing' THEN s.deadline ELSE s.finished+interval '30 minutes' END AS ends,
     now() AS clock,CASE WHEN s.state='writing' THEN p.snapshot END AS snapshot
-    FROM sittings s JOIN papers p ON p.id=s.paper_id WHERE s.student_id=%s
+    FROM sittings s JOIN papers p ON p.id=s.paper_id JOIN projects j ON j.id=p.project_id JOIN student_collections c ON c.project_id=j.id WHERE s.student_id=%s
     AND s.state IN ('writing','upload') FOR UPDATE OF s""",
         (uid,),
     ).fetchone()
@@ -185,6 +187,14 @@ def present(row):
     if not row:
         return {"state": "closed"}
     row["questions"] = read(row.pop("snapshot"))
+    from .catalog import approved
+
+    key = row.pop("catalog_key")
+    row["calculator"] = (
+        approved().get(key, {}).get("calculator", False)
+        if key
+        else row["subject"] in {"Physics", "Chemistry", "Mathematics", "Accountancy"}
+    )
     return row
 
 

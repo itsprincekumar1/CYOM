@@ -38,3 +38,15 @@ def test_frequency():
     ]
     pool = merge([], [[x] for x in rows])
     assert len(pool) == 1 and pool[0]["frequency"] == 3
+
+
+def test_passage():
+    pages = [
+        {
+            "text": "Read the following passage and answer Questions 1–2.\nA bird sat on a tree.\n1. What sat on a tree? [1]"
+        },
+        {"text": "2. Where was the bird? [2]\n3. Write a poem."},
+    ]
+    group, other = extract(pages, "English")
+    assert group["marks"] == 3 and len(group["subparts"]) == 2
+    assert "A bird" in group["text"] and other["text"] == "Write a poem."
