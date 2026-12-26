@@ -719,6 +719,24 @@ def test_student_paper(database, monkeypatch):
     assert b.post("/student/abandon/" + attempt).is_success
     assert b.get("/student/library/demo/print").json()[0]["text"] == "Private prompt"
 
+    with psycopg.connect(accounts.DATABASE_URL) as db:
+        db.execute(
+            "UPDATE sittings SET state='graded',result=%s WHERE id=%s",
+            (json.dumps({"items": [{"status": "incorrect"}]}), attempt),
+        )
+    assert b.post("/student/retry/" + attempt + "/incorrect").is_success
+    assert b.post("/student/retry/" + attempt + "/unanswered").status_code == 422
+    with psycopg.connect(accounts.DATABASE_URL) as db:
+        db.execute(
+            "UPDATE sittings SET result=%s WHERE id=%s",
+            (json.dumps({"items": [{"status": "unanswered"}]}), attempt),
+        )
+    assert b.post("/student/retry/" + attempt + "/unanswered").is_success
+    current = b.post(start).json()["id"]
+    assert b.post("/student/viewing/" + current, json={"seconds": [1]}).is_success
+    assert b.get("/student/history").json()[0]["viewed"] == [1]
+    assert b.post("/student/viewing/" + current, json={"seconds": [-5]}).status_code == 422
+
 
 def test_federation(database, monkeypatch):
     from cyom import federation

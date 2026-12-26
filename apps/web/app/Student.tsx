@@ -1,3 +1,4 @@
+import { locale } from "./locale";
 import Review from "./Review";
 import Library from "./Library";
 import History from "./History";
@@ -308,7 +309,7 @@ function Setup({ done }: { done: (p: Profile) => void }) {
 }
 export default function Student() {
   const [summary, show] = useState("");
-  const [today] = useState(() => Date.now());
+  const [today, setToday] = useState(() => Date.now());
   const [p, save] = useState<Profile | null>(),
     [tab, go] = useState("Home"),
     [list, update] = useState<Collection[]>([]),
@@ -334,7 +335,10 @@ export default function Student() {
         if (x.id) start("resume");
       })
       .catch((e) => fail(e.message));
-    const load = () => refresh().catch((e) => fail(e.message));
+    const load = () =>
+      refresh()
+        .then(() => setToday(Date.now()))
+        .catch((e) => fail(e.message));
     load();
     const t = setInterval(load, 12000);
     return () => clearInterval(t);
@@ -353,9 +357,13 @@ export default function Student() {
   }
   if (p === undefined) return <p>{error || "Loading profile…"}</p>;
   if (!p) return <Setup done={save} />;
+  const { lang, dir, t } = locale(p.language);
+  const day = Math.floor((today + 19800000) / 86400000);
+  const days = p.target ? Date.parse(p.target) / 86400000 - day : 0;
   if (paper)
     return (
       <Exam
+        language={p.language}
         id={paper}
         close={() => {
           start("");
@@ -364,7 +372,7 @@ export default function Student() {
       />
     );
   return (
-    <>
+    <div dir={dir} lang={lang}>
       <nav>
         {[
           "Home",
@@ -377,7 +385,7 @@ export default function Student() {
           "Settings",
         ].map((x) => (
           <button key={x} aria-pressed={x === tab} onClick={() => go(x)}>
-            {x}
+            {t(x)}
           </button>
         ))}
       </nav>
@@ -385,42 +393,45 @@ export default function Student() {
       {summary && <p role="status">{summary}</p>}
       {tab === "Home" && (
         <>
-          <h2>Welcome, {p.name}</h2>
+          <h1 className="view-title">
+            {t("Welcome")}, {p.name}
+          </h1>
           {notice && (
             <button className="ghost" onClick={() => go("Results")}>
               {notice}
             </button>
           )}
-          {p.target &&
-            Date.parse(p.target) >= today - 86400000 &&
-            Date.parse(p.target) - today <= (p.reminder ?? 1) * 86400000 && (
-              <p role="status">
-                Reminder · {p.goal || "Exam"} on {p.target}
-              </p>
-            )}
+          {p.target && days >= 0 && days <= (p.reminder ?? 1) && (
+            <p role="status">
+              {t("Reminder")} · {p.goal || "Exam"} on {p.target}
+            </p>
+          )}
           <small>
-            Class {p.grade} · {p.board} · {p.minutes} minutes a day
+            {t("Class")} {p.grade} · {p.board} · {p.minutes}{" "}
+            {t("minutes a day")}
           </small>
           {p.target && (
             <p>
-              {p.goal || "Exam"} ·{" "}
-              {Math.max(
-                0,
-                Math.ceil((Date.parse(p.target) - today) / 86400000),
-              )}{" "}
-              days left
+              {p.goal || "Exam"} · {Math.max(0, days)}{" "}
+              {days === 1 && p.language === "English"
+                ? "day left"
+                : t("days left")}
             </p>
           )}
           <div className="grid">
             <section>
-              <small>01 / Library</small>
-              <h2>Take a mock test</h2>
-              <button onClick={() => go("Mock Tests")}>Browse tests →</button>
+              <small>01 / {t("Library")}</small>
+              <h2>{t("Take a mock test")}</h2>
+              <button onClick={() => go("Mock Tests")}>
+                {t("Browse tests")} →
+              </button>
             </section>
             <section>
-              <small>02 / Your papers</small>
-              <h2>Create your own</h2>
-              <button onClick={() => go("Create Mock")}>Create mock →</button>
+              <small>02 / {t("Your papers")}</small>
+              <h2>{t("Create your own")}</h2>
+              <button onClick={() => go("Create Mock")}>
+                {p.language === "English" ? "Create mock" : t("Create Mock")} →
+              </button>
             </section>
           </div>
         </>
@@ -430,7 +441,7 @@ export default function Student() {
         <section>
           <h2>{p.name}</h2>
           <p>
-            {p.board} · Class {p.grade} · {p.language}
+            {p.board} · {t("Class")} {p.grade} · {p.language}
           </p>
           {p.subjects.join(", ")}
           <p>
@@ -537,7 +548,7 @@ export default function Student() {
       )}
       {tab === "Create Mock" && (
         <section>
-          <h2>Start a collection</h2>
+          <h2>{t("Start a collection")}</h2>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -565,7 +576,7 @@ export default function Student() {
                 placeholder="Term two"
               />
             </label>
-            <button disabled={busy}>Continue to upload</button>
+            <button disabled={busy}>{t("Continue to upload")}</button>
           </form>
         </section>
       )}
@@ -682,6 +693,6 @@ export default function Student() {
       {["Performance", "Results"].includes(tab) && (
         <History charts={tab === "Performance"} />
       )}
-    </>
+    </div>
   );
 }

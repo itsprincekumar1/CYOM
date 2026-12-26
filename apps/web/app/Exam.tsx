@@ -1,3 +1,4 @@
+import { locale } from "./locale";
 import Figure from "./Figure";
 import ExamTools from "./ExamTools";
 import Scanner from "./Scanner";
@@ -20,7 +21,16 @@ type Sitting = {
     subparts: Part[];
   }[];
 };
-export default function Exam({ id, close }: { id: string; close: () => void }) {
+export default function Exam({
+  id,
+  close,
+  language,
+}: {
+  id: string;
+  close: () => void;
+  language: string;
+}) {
+  const { lang, dir, t } = locale(language);
   const [locked, lock] = useState(false);
   const [reports, flag] = useState<number[]>([]);
   const [s, set] = useState<Sitting>(),
@@ -159,6 +169,48 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
       .forEach((q) => observer.observe(q));
     return () => observer.disconnect();
   }, [s, done, seen, marked]);
+  const writingId = s?.state === "writing" ? s.id : "";
+  const questionCount = s?.questions.length || 0;
+  useEffect(() => {
+    if (!writingId) return;
+    const key = "view-" + writingId;
+    const values: number[] =
+      JSON.parse(sessionStorage.getItem(key) || "null") ||
+      Array(questionCount).fill(0);
+    let elapsed = 0;
+    function flush() {
+      if (navigator.onLine)
+        void api("/student/viewing/" + writingId, { seconds: values }).catch(
+          () => {},
+        );
+    }
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      const middle = innerHeight / 2;
+      let closest = -1,
+        distance = Infinity;
+      document.querySelectorAll("[data-question]").forEach((el, i) => {
+        const box = el.getBoundingClientRect();
+        if (box.bottom < 0 || box.top > innerHeight) return;
+        const diff = Math.abs(middle - (box.top + box.bottom) / 2);
+        if (diff < distance) {
+          closest = i;
+          distance = diff;
+        }
+      });
+      if (closest >= 0) {
+        values[closest]++;
+        sessionStorage.setItem(key, JSON.stringify(values));
+      }
+      if (++elapsed % 15 === 0) flush();
+    }, 1000);
+    window.addEventListener("online", flush);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", flush);
+      flush();
+    };
+  }, [writingId, questionCount]);
   async function run(fn: () => Promise<void>) {
     wait(true);
     fail("");
@@ -171,12 +223,12 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
     }
   }
   return (
-    <div className="exam">
+    <div className="exam" dir={dir} lang={lang}>
       <article>
         {error && <p role="alert">{error}</p>}
         {!s ? (
           <section>
-            <h2>Exam instructions</h2>
+            <h2>{t("Exam instructions")}</h2>
             {grading === false && (
               <p role="alert">
                 Grading is unavailable on this server. You can take the timed
@@ -204,10 +256,10 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
               }}
             >
               <label>
-                <input type="checkbox" required /> I understand the rules
+                <input type="checkbox" required /> {t("I understand the rules")}
               </label>
               <button disabled={busy}>
-                {id === "resume" ? "Resume" : "Start examination"}
+                {id === "resume" ? t("Resume") : t("Start examination")}
               </button>{" "}
               {id !== "resume" && (
                 <button type="button" className="ghost" onClick={close}>
@@ -262,7 +314,7 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
                         );
                     }}
                   >
-                    Finish
+                    {t("Finish")}
                   </button>
                 </>
               )}
@@ -273,7 +325,7 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
               <p>Time is up. Checking submission status…</p>
             ) : s.state === "upload" ? (
               <section>
-                <h2>Submit your answer sheet</h2>
+                <h2>{t("Submit your answer sheet")}</h2>
                 <p>
                   Using another phone? Sign in there with this account and
                   select Resume. This session ends when you sign in there. The
@@ -399,7 +451,7 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
                         )
                       }
                     >
-                      Attempted
+                      {t("Attempted")}
                     </button>
                     <button
                       className="ghost"
@@ -412,7 +464,7 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
                         )
                       }
                     >
-                      Review
+                      {t("Review")}
                     </button>
                     <button
                       className="ghost"

@@ -44,15 +44,17 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 15. Validate synthetic grades and delete encrypted sheet on success
 - [ ] 15. AI handwriting evaluation, partial credit, independent checks and sheet deletion
 - [x] 16. Store per-question marks and explanations and return attempt history
-- [ ] 16. Results, charts, feedback and targeted retakes
+- [x] 16. Historical charts, feedback, practice grades, estimated question viewing time and targeted retakes (synthetic attempts)
 - [x] 17. Clearly labelled fictional streak leaderboard
-- [ ] 17. Verify streaks, badges and XP against historical graded attempts
-- [ ] 18. Reminders, notifications and countdowns
+- [x] 17. Verify streaks, badges and XP with synthetic graded attempts
+- [x] 18. Dashboard reminders, result notifications and countdowns
 - [x] 19. Automated landing accessibility checks in both themes at 360px and 1280px
-- [ ] 19. Five-language support and accessibility verification
+- [x] 19. Primary navigation in five languages and mobile performance-page accessibility checks
+- [ ] 19. Complete translation, native-speaker review and all-screen accessibility verification
 - [x] 20. Local PostgreSQL, frontend build and 390px onboarding journey
 - [x] 20. Two synthetic PDFs through the mobile exam and submission window
 - [ ] 20. Browser and integration coverage, CI and deployment readiness
+
 
 
 

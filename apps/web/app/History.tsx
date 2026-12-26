@@ -17,6 +17,7 @@ type Attempt = {
   finished: string;
   state: string;
   reports?: number[];
+  viewed?: number[];
   result?: { items: Mark[]; total: number; maximum: number };
 };
 function percent(n: number, d: number) {
@@ -35,20 +36,22 @@ export default function History({ charts }: { charts: boolean }) {
     return () => clearInterval(t);
   }, []);
   const graded = entries.filter((x) => x.result);
+  const interrupted = entries.findIndex((x) => x.state === "terminated");
   const days = new Set(
-    entries
+    (interrupted < 0 ? entries : entries.slice(0, interrupted))
       .filter((x) => ["submitted", "graded"].includes(x.state))
       .map((x) => new Date(x.finished).toLocaleDateString()),
   );
   let streak = 0;
   const now = new Date();
+  if (!days.has(now.toLocaleDateString())) now.setDate(now.getDate() - 1);
   while (days.has(now.toLocaleDateString())) {
     streak++;
     now.setDate(now.getDate() - 1);
   }
   return (
     <>
-      <h2>{charts ? "Performance" : "Results"}</h2>
+      <h1 className="view-title">{charts ? "Performance" : "Results"}</h1>
       {err && <p role="alert">{err}</p>}
       {charts && (
         <section>
@@ -83,7 +86,11 @@ export default function History({ charts }: { charts: boolean }) {
           {graded.map((x) => (
             <p key={x.id}>
               {x.name} · {new Date(x.started).toLocaleDateString()}{" "}
-              <progress max={x.result!.maximum || 1} value={x.result!.total} />{" "}
+              <progress
+                aria-label={x.name}
+                max={x.result!.maximum || 1}
+                value={x.result!.total}
+              />{" "}
               {percent(x.result!.total, x.result!.maximum)}
             </p>
           ))}
@@ -131,6 +138,23 @@ export default function History({ charts }: { charts: boolean }) {
                   <h3>
                     AI estimate · {r.total}/{r.maximum} ·{" "}
                     {percent(r.total, r.maximum)}
+                    {r.maximum > 0 && (
+                      <>
+                        {" "}
+                        · Practice grade{" "}
+                        {r.total / r.maximum >= 0.9
+                          ? "A+"
+                          : r.total / r.maximum >= 0.8
+                            ? "A"
+                            : r.total / r.maximum >= 0.7
+                              ? "B"
+                              : r.total / r.maximum >= 0.6
+                                ? "C"
+                                : r.total / r.maximum >= 0.4
+                                  ? "D"
+                                  : "E"}
+                      </>
+                    )}
                   </h3>
                   <p>
                     {items.length} questions · {attempted} attempted ·{" "}
@@ -167,6 +191,12 @@ export default function History({ charts }: { charts: boolean }) {
                         Question {m.number} · {m.awarded}/{m.maximum}
                       </summary>
                       {m.explanation}
+                      {x.viewed?.[m.number - 1] !== undefined && (
+                        <p>
+                          Estimated viewing time · {x.viewed[m.number - 1]}{" "}
+                          seconds
+                        </p>
+                      )}
                     </details>
                   ))}
                 </>

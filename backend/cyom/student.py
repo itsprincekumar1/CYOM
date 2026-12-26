@@ -290,7 +290,7 @@ async def submit(sid: UUID, request: Request, user=Depends(ready), db=Depends(co
 def history(user=Depends(ready), db=Depends(connection)):
     expire(db)
     return db.execute(
-        """SELECT s.id,s.started,s.finished,s.state,s.result,p.marks,j.name,j.subject, ARRAY(SELECT position+1 FROM question_flags WHERE sitting_id=s.id ORDER BY position) as reports
+        """SELECT s.id,s.started,s.finished,s.state,s.result,s.viewed,p.marks,j.name,j.subject, ARRAY(SELECT position+1 FROM question_flags WHERE sitting_id=s.id ORDER BY position) as reports
     FROM sittings s JOIN papers p ON p.id=s.paper_id JOIN projects j ON j.id=p.project_id
     WHERE s.student_id=%s ORDER BY started DESC""",
         (user["id"],),
@@ -434,3 +434,21 @@ def report(sid: UUID, position: int, user=Depends(ready), db=Depends(connection)
         (sid, position),
     )
     return {"reported": True}
+
+
+class Viewing(BaseModel):
+    seconds: list[int] = Field(min_length=1, max_length=1000)
+
+
+@router.post("/viewing/{sid}")
+def viewing(sid: UUID, data: Viewing, user=Depends(ready), db=Depends(connection)):
+    if min(data.seconds) < 0 or max(data.seconds) > 86400:
+        raise HTTPException(422, "Invalid time estimate.")
+    db.execute(
+        """UPDATE sittings s SET viewed=%s FROM papers p WHERE s.id=%s AND s.student_id=%s
+    AND p.id=s.paper_id AND p.question_count=%s AND s.state IN ('writing','upload')
+    AND %s <= extract(epoch from (least(now(),s.deadline)-s.started))+2
+    AND %s >= coalesce((SELECT sum(t) FROM unnest(s.viewed) t),0)""",
+        (data.seconds, sid, user["id"], len(data.seconds), sum(data.seconds), sum(data.seconds)),
+    )
+    return {"recorded": True}
