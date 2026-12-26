@@ -7,6 +7,7 @@ from collections import defaultdict
 from fastapi import HTTPException
 
 from . import clean, documents
+from .figures import required
 from .storage import cipher
 
 rng = random.SystemRandom()
@@ -37,10 +38,9 @@ def merge(pool, groups):
             q = {k: first[k] for k in ("section", "options", "subparts")}
             q.update(text=text.strip(), marks=first["marks"] or (1 if q["options"] else 2), frequency=0)
             key = signature(q)
-            if not key or re.search(
-                r"(?i)\b(?:figure|diagram|graph|map|table) (?:below|above|given)|following (?:figure|diagram|graph|map|table)",
-                text,
-            ):
+            if first.get("figure"):
+                q["figure"] = first["figure"]
+            if not key or (required(text) and not q.get("figure")):
                 continue
             entries.setdefault(key, q)["frequency"] += len({r["document_id"] for r in copies})
     return list(entries.values())
@@ -66,11 +66,29 @@ def generate(db, c):
     if any(f["status"] not in ("ready", "needs_ocr") for f in files):
         raise HTTPException(409, "Wait for processing or remove failed papers.")
     groups = []
+    excluded = 0
     for file in files:
         rows = clean.extract(documents.pages(file["id"], pid, db), c["subject"])
         if not rows:
             raise HTTPException(422, "Cannot extract questions from one paper. Replace this batch.")
-        groups.extend([[dict(q, document_id=file["id"])] for q in rows])
+        figures = {}
+        if any(required(q["text"]) for q in rows):
+            record = db.execute(
+                "SELECT payload FROM extraction_runs WHERE document_id=%s AND selected IS NULL ORDER BY created_at DESC LIMIT 1",
+                (file["id"],),
+            ).fetchone()
+            if record:
+                raw = cipher().decrypt(bytes(record["payload"]))
+                if raw[:16] != file["id"].bytes:
+                    raise HTTPException(503, "Source unavailable.")
+                figures = json.loads(raw[16:]).get("figures", {})
+        for q in rows:
+            if required(q["text"]):
+                if q["text"] not in figures:
+                    excluded += 1
+                    continue
+                q["figure"] = figures[q["text"]]
+            groups.append([dict(q, document_id=file["id"])])
     if files and not groups:
         raise HTTPException(422, "No numbered questions found. Try a clearer paper.")
     pool = merge(read(c["pool"]), groups)
@@ -88,4 +106,4 @@ def generate(db, c):
         (seal(pool), len(pool), pid),
     )
     db.execute("DELETE FROM documents WHERE project_id=%s", (pid,))
-    return row
+    return dict(row, excluded=excluded)

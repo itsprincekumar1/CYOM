@@ -1,3 +1,4 @@
+import Figure from "./Figure";
 import ExamTools from "./ExamTools";
 import Scanner from "./Scanner";
 import { useState, useEffect } from "react";
@@ -12,6 +13,7 @@ type Sitting = {
   exits: number;
   questions: {
     section: string;
+    figure?: string;
     text: string;
     marks: number;
     options: Part[];
@@ -19,6 +21,7 @@ type Sitting = {
   }[];
 };
 export default function Exam({ id, close }: { id: string; close: () => void }) {
+  const [reports, flag] = useState<number[]>([]);
   const [s, set] = useState<Sitting>(),
     [seconds, tick] = useState(0),
     [error, fail] = useState(""),
@@ -324,6 +327,7 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
                     <p>
                       <b>{i + 1}.</b> {q.text} <b> [{q.marks}]</b>
                     </p>
+                    {q.figure && <Figure src={q.figure} />}
                     {[...q.options, ...q.subparts].map((x, n) => (
                       <p key={n}>
                         ({x.label}) {x.text}
@@ -354,6 +358,18 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
                       }
                     >
                       Review
+                    </button>
+                    <button
+                      className="ghost"
+                      disabled={reports.includes(i)}
+                      onClick={() =>
+                        run(async () => {
+                          await api("/student/report/" + s.id + "/" + i, {});
+                          flag((old) => [...old, i]);
+                        })
+                      }
+                    >
+                      {reports.includes(i) ? "Reported" : "Report question"}
                     </button>
                     <hr />
                   </div>

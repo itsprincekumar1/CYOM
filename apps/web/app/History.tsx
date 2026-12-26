@@ -16,6 +16,7 @@ type Attempt = {
   started: string;
   finished: string;
   state: string;
+  reports?: number[];
   result?: { items: Mark[]; total: number; maximum: number };
 };
 function percent(n: number, d: number) {
@@ -102,6 +103,9 @@ export default function History({ charts }: { charts: boolean }) {
                 {x.subject} · {new Date(x.started).toLocaleString()}
               </small>
               <h2>{x.name}</h2>
+              {!!x.reports?.length && (
+                <p>Reported questions · {x.reports.join(", ")}</p>
+              )}
               {["incorrect", "unanswered"]
                 .filter((k) => count(k) > 0)
                 .map((k) => (

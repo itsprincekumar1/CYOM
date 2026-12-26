@@ -50,6 +50,14 @@ class Profile(BaseModel):
     minutes: int = Field(ge=1, le=1440)
     school: str = ""
     city: str = ""
+    state: str = ""
+    medium: str = ""
+    academic_year: str = ""
+    gender: str = ""
+    mobile: str = Field(default="", pattern=r"^(?:\+91)?[0-9]{10}$|^$")
+    target_percent: int | None = Field(default=None, ge=0, le=100)
+    strengths: str = ""
+    challenges: str = ""
 
 
 @router.get("/profile")
@@ -268,7 +276,7 @@ async def submit(sid: UUID, request: Request, user=Depends(ready), db=Depends(co
 def history(user=Depends(ready), db=Depends(connection)):
     expire(db)
     return db.execute(
-        """SELECT s.id,s.started,s.finished,s.state,s.result,p.marks,j.name,j.subject
+        """SELECT s.id,s.started,s.finished,s.state,s.result,p.marks,j.name,j.subject, ARRAY(SELECT position+1 FROM question_flags WHERE sitting_id=s.id ORDER BY position) as reports
     FROM sittings s JOIN papers p ON p.id=s.paper_id JOIN projects j ON j.id=p.project_id
     WHERE s.student_id=%s ORDER BY started DESC""",
         (user["id"],),
@@ -393,3 +401,22 @@ def correct(data: Correction, c=Depends(owned), user=Depends(ready), db=Depends(
         (seal(items), len(items), c["project_id"]),
     )
     return {"saved": True}
+
+
+@router.post("/report/{sid}/{position}")
+def report(sid: UUID, position: int, user=Depends(ready), db=Depends(connection)):
+    from .papers import read
+
+    row = active(db, user["id"])
+    if (
+        not row
+        or row["state"] != "writing"
+        or row["id"] != sid
+        or not 0 <= position < len(read(row["snapshot"]))
+    ):
+        raise HTTPException(404, "Question unavailable.")
+    db.execute(
+        "INSERT INTO question_flags(sitting_id,position) VALUES (%s,%s) ON CONFLICT DO NOTHING",
+        (sid, position),
+    )
+    return {"reported": True}

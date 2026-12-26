@@ -31,7 +31,8 @@ def claim():
                 status=CASE WHEN reprocess_pages IS NOT NULL THEN status WHEN scanned_at IS NULL THEN 'scanning' ELSE 'extracting' END
             WHERE id=(SELECT id FROM documents WHERE due_at <= now()
                       ORDER BY due_at FOR UPDATE SKIP LOCKED LIMIT 1)
-            RETURNING id,lease,filename,ciphertext,scanned_at,reprocess_pages,last_ordinal
+            RETURNING id,lease,filename,ciphertext,scanned_at,reprocess_pages,last_ordinal,
+            (SELECT CASE WHEN p.subject IN ('English','Hindi','Sanskrit','Punjabi','Urdu') THEN p.subject ELSE s.details->>'language' END FROM projects p JOIN workspaces w ON w.id=p.workspace_id JOIN student_profiles s ON s.student_id=w.owner_id WHERE p.id=documents.project_id) AS language
         """).fetchone()
 
 
@@ -78,7 +79,13 @@ def process(job):
                 return
 
     selected = job["reprocess_pages"]
-    result = invoke("extract", data, suffix, selected or ())
+    lang = {"Hindi": "hin", "Urdu": "urd", "Sanskrit": "san", "Punjabi": "pan"}.get(
+        job.get("language"), "eng"
+    )
+    args = selected or ()
+    if lang != "eng":
+        args = ("--lang=" + lang, *args)
+    result = invoke("extract", data, suffix, args)
     result.check_returncode()
     payload = json.loads(result.stdout)
     pages = payload["pages"]
@@ -105,7 +112,7 @@ def process(job):
 
         settings = {
             "parser": sha256(Path(__file__).with_name("questions.py").read_bytes()).hexdigest(),
-            "ocr": "Tesseract.js eng",
+            "ocr": "Tesseract.js " + lang,
             "ocr_lock": sha256(
                 (Path(__file__).resolve().parents[1] / "package-lock.json").read_bytes()
             ).hexdigest(),

@@ -1,7 +1,9 @@
+import Figure from "./Figure";
 import { useState } from "react";
 import { api } from "./client";
 type Item = {
   text: string;
+  figure?: string;
   options: { label: string; text: string }[];
   subparts: { label: string; text: string }[];
 };
@@ -50,6 +52,7 @@ export default function Review({
           <p>
             {i + 1}. {q.text}
           </p>
+          {q.figure && <Figure src={q.figure} />}
           {[...q.options, ...q.subparts].map((x, j) => (
             <p key={j}>
               {x.label}. {x.text}

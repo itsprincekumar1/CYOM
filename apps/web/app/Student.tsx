@@ -30,12 +30,25 @@ const languages = ["English", "Hindi", "Urdu", "Sanskrit", "Punjabi"];
 const steps = ["About you", "School", "Your goal", "Subjects", "Study routine"];
 function Setup({ done }: { done: (p: Profile) => void }) {
   const [step, next] = useState(0),
+    [board, selectBoard] = useState("CBSE"),
     [grade, change] = useState(6),
     [dob, birth] = useState(""),
     [msg, say] = useState("");
   const subjects = [
     ...(grade < 11
-      ? ["Mathematics", "Science", "Social Science"]
+      ? [
+          "Mathematics",
+          ...(board === "ICSE/ISC"
+            ? [
+                "Physics",
+                "Chemistry",
+                "Biology",
+                "History and Civics",
+                "Geography",
+                "English Literature",
+              ]
+            : ["Science", "Social Science"]),
+        ]
       : [
           "Mathematics",
           "Physics",
@@ -47,8 +60,21 @@ function Setup({ done }: { done: (p: Profile) => void }) {
           "Political Science",
           "History",
           "Geography",
+          "Psychology",
+          "Sociology",
+          "Home Science",
+          "Fine Arts",
+          "Physical Education",
+          "Statistics",
+          "Entrepreneurship",
+          "Informatics Practices",
+          "Philosophy",
         ]),
     "Computer Science",
+    "Environmental Studies",
+    "Music",
+    "Art",
+    ...(board === "Bihar" ? ["Maithili"] : []),
     ...languages,
   ];
   const now = new Date();
@@ -69,7 +95,16 @@ function Setup({ done }: { done: (p: Profile) => void }) {
             done(
               await api("/student/profile", {
                 ...Object.fromEntries(f),
-                subjects: f.getAll("subjects"),
+                target_percent: f.get("target_percent") || null,
+                subjects: [
+                  ...new Set([
+                    ...f.getAll("subjects"),
+                    ...String(f.get("additional") || "")
+                      .split(",")
+                      .map((x) => x.trim())
+                      .filter(Boolean),
+                  ]),
+                ],
                 target: f.get("target") || null,
                 guardian: f.get("guardian") || null,
               }),
@@ -93,6 +128,22 @@ function Setup({ done }: { done: (p: Profile) => void }) {
               onChange={(e) => birth(e.target.value)}
             />
           </label>
+          <details>
+            <summary>Optional personal details</summary>
+            <label>
+              Gender
+              <input name="gender" maxLength={50} />
+            </label>
+            <label>
+              Mobile number
+              <input
+                name="mobile"
+                type="tel"
+                pattern="(\+91)?[0-9]{10}"
+                placeholder="10 digits"
+              />
+            </label>
+          </details>
           {dob && dob > now.toISOString().slice(0, 10) && (
             <>
               <label>
@@ -126,7 +177,7 @@ function Setup({ done }: { done: (p: Profile) => void }) {
         <div hidden={step !== 1}>
           <label>
             Board
-            <select name="board">
+            <select name="board" onChange={(e) => selectBoard(e.target.value)}>
               {["CBSE", "ICSE/ISC", "Bihar", "UP", "MP"].map((x) => (
                 <option key={x}>{x}</option>
               ))}
@@ -156,6 +207,21 @@ function Setup({ done }: { done: (p: Profile) => void }) {
             City (optional)
             <input name="city" />
           </label>
+          <details>
+            <summary>More school details</summary>
+            <label>
+              State
+              <input name="state" />
+            </label>
+            <label>
+              Medium of instruction
+              <input name="medium" />
+            </label>
+            <label>
+              Academic year
+              <input name="academic_year" placeholder="2026–27" />
+            </label>
+          </details>
         </div>
         <div hidden={step !== 2}>
           <label>
@@ -163,11 +229,19 @@ function Setup({ done }: { done: (p: Profile) => void }) {
             <input name="goal" placeholder="Annual exams" />
           </label>
           <label>
+            Target percentage (optional)
+            <input type="number" min={0} max={100} name="target_percent" />
+          </label>
+          <label>
             Exam date (optional)
             <input type="date" name="target" />
           </label>
         </div>
         <div hidden={step !== 3}>
+          <label>
+            Other subjects, separated by commas
+            <input name="additional" />
+          </label>
           Select at least one subject.
           {subjects.map((x) => (
             <label key={x}>
@@ -176,6 +250,17 @@ function Setup({ done }: { done: (p: Profile) => void }) {
           ))}
         </div>
         <div hidden={step !== 4}>
+          <details>
+            <summary>Optional study preferences</summary>
+            <label>
+              Strengths
+              <input name="strengths" maxLength={120} />
+            </label>
+            <label>
+              Areas to improve
+              <input name="challenges" maxLength={120} />
+            </label>
+          </details>
           <label>
             Daily study goal in minutes
             <input
@@ -205,7 +290,10 @@ function Setup({ done }: { done: (p: Profile) => void }) {
           onClick={(e) => {
             if (
               step === 3 &&
-              !new FormData(e.currentTarget.form!).has("subjects")
+              !new FormData(e.currentTarget.form!).has("subjects") &&
+              !String(
+                new FormData(e.currentTarget.form!).get("additional") || "",
+              ).trim()
             ) {
               e.preventDefault();
               say("Choose at least one subject.");
@@ -546,10 +634,15 @@ export default function Student() {
                     disabled={busy || !(c.files.length || c.question_count)}
                     onClick={() =>
                       run(async () => {
-                        await api(
+                        const generated = await api(
                           "/student/collections/" + c.id + "/generate",
                           {},
                         );
+                        if (generated.excluded)
+                          fail(
+                            generated.excluded +
+                              " questions were excluded because a required visual was unavailable.",
+                          );
                       })
                     }
                   >

@@ -697,6 +697,8 @@ def test_student_paper(database, monkeypatch):
     assert not b.get(review).json()["items"]
     original = b.post(start).json()
     assert original["questions"] == sitting["questions"]
+    assert b.post("/student/report/" + original["id"] + "/0").is_success
+    assert b.get("/student/history").json()[0]["reports"] == [1]
     assert b.get(review).status_code == 409
     assert b.post("/student/sittings/" + original["id"] + "/finish").is_success
     assert b.post("/student/abandon/" + original["id"]).is_success

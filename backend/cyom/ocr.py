@@ -49,7 +49,11 @@ def pdf_pages(data, selected=None):
             yield text, None
 
 
-def docx_pages(data, selected=None):
+def docx_pages(data, selected=None, figures=None):
+    from .figures import encode, required
+    from .questions import parse
+
+    remaining = 4000000
     ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     rel = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
     with ZipFile(BytesIO(data)) as archive:
@@ -64,7 +68,7 @@ def docx_pages(data, selected=None):
         parts, scores = [], []
         number = 1
         for el in root.iter():
-            if el.tag == ns + "t":
+            if el.tag in (ns + "t", "{http://schemas.openxmlformats.org/officeDocument/2006/math}t"):
                 parts.append(el.text or "")
             elif el.tag == ns + "tab":
                 parts.append("\t")
@@ -82,6 +86,16 @@ def docx_pages(data, selected=None):
                     with Image.open(BytesIO(archive.read(name))) as image:
                         if image.width * image.height > 30_000_000:
                             raise ValueError("Image too large")
+                        if figures is not None:
+                            previous = next((part.strip() for part in reversed(parts) if part.strip()), "")
+                            if required(previous):
+                                blocks = parse([{"text": previous}])
+                                if len(blocks) == 1:
+                                    uri = encode(ImageOps.exif_transpose(image))
+                                    if uri and len(uri) <= remaining:
+                                        figures[blocks[0]["text"]] = uri
+                                        remaining -= len(uri)
+                                    continue
                         text, score = recognize(ImageOps.exif_transpose(image))
                         parts.extend(["\n", text, "\n"])
                         scores.append(score)

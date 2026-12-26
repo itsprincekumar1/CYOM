@@ -10,6 +10,7 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [ ] 4. Live Google and SMS OTP verification with provider credentials
 - [x] 5. Academic onboarding, subject choices and goals
 - [x] 5. Academic profile editing and confirmed attempt reset while preserving saved papers
+- [x] 5. Board-sensitive choices, custom subjects and optional preparation preferences
 - [ ] 5. Complete board subject catalog and remaining optional profile fields
 - [x] 6. Dashboard and student navigation
 - [x] 7. Private named subject collections and multi-file uploads
@@ -18,6 +19,7 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 8. Reject conflicting subject headings and recognized mismatched terms
 - [x] 8. Edit and delete saved question prompts without modifying saved papers
 - [x] 8. Keep explicitly numbered English passage ranges together across pages
+- [x] 8. Offline OCR language pack selection and embedded diagram extraction for single-reference PDF and DOCX examples
 - [ ] 8. Comprehensive subject verification, OCR fallback, exact grouped questions and diagrams
 - [x] 9. Normalize numerical variants and count recurring questions
 - [ ] 9. Semantic and numeric deduplication with frequency tracking
@@ -28,7 +30,8 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [ ] 11. Populate approved board library and validate filters and PDF printing against real papers
 - [x] 12. Scrollable exam, review markers, question palette and text size controls
 - [x] 12. Temporary notes and subject-dependent arithmetic calculator
-- [ ] 12. Question reporting and diagram zoom
+- [x] 12. Record in-exam reports by attempt and display captured diagrams with zoom
+- [ ] 12. Verify complex diagram layout and reviewed content issue workflow
 - [x] 13. Server expiry, first reported tab switch and third reported fullscreen exit
 - [ ] 13. Server deadlines, offline recovery and discipline policies
 - [x] 14. Lock paper and allow one PDF during a separate 30-minute window
@@ -46,6 +49,7 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 20. Local PostgreSQL, frontend build and 390px onboarding journey
 - [x] 20. Two synthetic PDFs through the mobile exam and submission window
 - [ ] 20. Browser and integration coverage, CI and deployment readiness
+
 
 
 

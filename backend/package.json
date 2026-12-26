@@ -1,1 +1,1 @@
-{"name":"cyom-ocr","private":true,"dependencies":{"@tesseract.js-data/eng":"^1.0.0","tesseract.js":"^6.0.1"}}
+{"name":"cyom-ocr","private":true,"dependencies":{"@tesseract.js-data/eng":"^1.0.0","@tesseract.js-data/hin":"^1.0.0","@tesseract.js-data/pan":"^1.0.0","@tesseract.js-data/san":"^1.0.0","@tesseract.js-data/urd":"^1.0.0","tesseract.js":"^6.0.1"}}
