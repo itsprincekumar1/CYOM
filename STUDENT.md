@@ -41,3 +41,7 @@ Set template to true on one reviewed catalog paper per board, grade and subject 
 ### Progress and localization
 
 Use node tests/progress.cjs from apps/web against the running development web server. It supplies ten synthetic attempts via browser routing. It covers grade display, per-question feedback, targeted retry actions, streaks, XP, the demo leaderboard, reminders, primary navigation and automated accessibility checks. CYOM estimates viewing time by sampling the visible question nearest the viewport centre each second. It cannot infer actual writing time. Practice grades use A+, A, B, C and D at 90, 80, 70, 60 and 40 percent, with E below 40 percent. These thresholds are provisional. The dashboard uses Indian calendar dates for exam countdowns.
+
+### Extraction fallback
+
+Only enable CYOM_AI_EXTRACTION=1 with an approved CYOM_VISION provider. When local extraction finds no questions or cannot verify the subject, the API can send filtered lines and the requested subject to that provider. The response must contain a boolean subject decision and ordered groups of existing line indexes. Invalid or overlapping indexes stop generation and preserve the uploaded batch for retry. Selection is limited to 64,000 characters per document. This is an optional provider integration, with synthetic tests only.

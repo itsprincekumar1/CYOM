@@ -148,3 +148,27 @@ def test_board_template(monkeypatch):
     assert paper == [dict(q, section="Section B")] and minutes == 50
     with pytest.raises(HTTPException):
         assemble([dict(q, marks=2)], profile)
+
+
+def test_source_bound_fallback(monkeypatch):
+    from cyom import evaluate, selection
+
+    monkeypatch.setattr(evaluate, "configured", lambda: True)
+    monkeypatch.setenv("CYOM_AI_EXTRACTION", "1")
+    pages = [{"text": "Page 2\nPreamble\nEnumerate three reasons for the change.\nSolution: do not keep"}]
+    monkeypatch.setattr(
+        selection, "select", lambda subject, lines: selection.Selection(matches=True, groups=[[1]])
+    )
+    assert extract(pages, "History")[0]["text"] == "Enumerate three reasons for the change."
+    monkeypatch.setattr(
+        selection, "select", lambda subject, lines: selection.Selection(matches=True, groups=[[1, 900]])
+    )
+    with pytest.raises(HTTPException) as err:
+        extract(pages, "History")
+    assert err.value.status_code == 503
+    monkeypatch.setattr(
+        selection, "select", lambda subject, lines: selection.Selection(matches=False, groups=[])
+    )
+    with pytest.raises(HTTPException) as err:
+        extract(pages, "History")
+    assert err.value.status_code == 422

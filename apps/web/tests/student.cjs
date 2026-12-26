@@ -101,6 +101,18 @@ const fs = require("node:fs"),
         .last()
         .click();
       page.once("dialog", (d) => d.accept());
+      await page.context().setOffline(true);
+      await page.evaluate(() => document.exitFullscreen());
+      await expect(page.getByText(/pending events will sync/)).toBeVisible();
+      await page.context().setOffline(false);
+      await page.getByText(/Warning 1\/3/).click();
+      await expect(
+        page.getByRole("button", {
+          name: "Attempted",
+          exact: true,
+          pressed: true,
+        }),
+      ).toHaveCount(1);
       await click("Finish");
       await expect(page.getByText("Submit your answer sheet")).toBeVisible();
       await page.reload();
@@ -119,13 +131,11 @@ const fs = require("node:fs"),
       });
       const photo = await page.screenshot();
       for (let n = 0; n < 2; n++)
-        await page
-          .locator("[capture]")
-          .setInputFiles({
-            name: "p" + n + ".png",
-            mimeType: "image/png",
-            buffer: photo,
-          });
+        await page.locator("[capture]").setInputFiles({
+          name: "p" + n + ".png",
+          mimeType: "image/png",
+          buffer: photo,
+        });
       await click("Submit 2 pages as one PDF");
       await expect(page.getByText(/Scanner test complete/)).toBeVisible();
       expect(size).toBe(2);

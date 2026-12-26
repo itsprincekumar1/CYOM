@@ -46,10 +46,12 @@ def check_subject(text, subject):
             + ".",
         )
 
+    return bool(found.intersection(allowed))
+
 
 def extract(pages, subject):
     text = "\n".join(p["text"] for p in pages)
-    check_subject(text, subject)
+    matched = check_subject(text, subject)
     lines = []
     skipping = False
     group_end = 0
@@ -116,4 +118,10 @@ def extract(pages, subject):
                 grouped[-1]["marks"] = (grouped[-1]["marks"] or 0) + (q["marks"] or 1)
                 continue
         grouped.append(q)
+    if not matched or not grouped:
+        from .selection import recover
+
+        fallback = recover(lines, subject)
+        if fallback is not None:
+            return fallback
     return grouped

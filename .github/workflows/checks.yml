@@ -52,5 +52,16 @@ jobs:
           npx eslint app
           npm run typecheck
           npm run build
+      - name: Check mobile results and navigation with synthetic attempts
+        working-directory: apps/web
+        env:
+          CHROME_CHANNEL: chrome
+        run: |
+          set -e
+          npm run start -- --hostname 127.0.0.1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 10 --retry-connrefused --retry-delay 1 http://localhost:3000/ >/dev/null
+          node tests/progress.cjs
       - if: always()
         run: docker compose down
