@@ -21,6 +21,7 @@ type Sitting = {
   }[];
 };
 export default function Exam({ id, close }: { id: string; close: () => void }) {
+  const [locked, lock] = useState(false);
   const [reports, flag] = useState<number[]>([]);
   const [s, set] = useState<Sitting>(),
     [seconds, tick] = useState(0),
@@ -57,19 +58,64 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
   useEffect(() => {
     if (!s) return;
     const end = performance.now() + Date.parse(s.ends) - Date.parse(s.clock);
+
+    const key = "pending-" + s.id;
+    const pending = (): string[] =>
+      JSON.parse(sessionStorage.getItem(key) || "[]");
+    let sending = false,
+      disposed = false;
+    async function reconnect() {
+      if (sending || disposed) return;
+      sending = true;
+      try {
+        let response: Sitting | undefined;
+        while (pending().length) {
+          const [path] = pending();
+          response = await api(path, {});
+          sessionStorage.setItem(
+            key,
+            JSON.stringify(pending().filter((x) => x !== path)),
+          );
+          if (response?.state !== "writing") {
+            sessionStorage.removeItem(key);
+            break;
+          }
+        }
+        const latest = response || (await api("/student/active"));
+        if (!disposed) {
+          fail("");
+          sync(latest);
+        }
+      } catch {
+        if (!disposed)
+          fail(
+            "Offline. Time continues and pending events will sync on reconnect.",
+          );
+      } finally {
+        sending = false;
+      }
+    }
     const t = setInterval(() => {
       const left = Math.max(0, Math.ceil((end - performance.now()) / 1000));
       tick(left);
-      if (left === 0 || left % 30 === 0)
-        api("/student/active")
-          .then(sync)
-          .catch(() => fail("Reconnecting…"));
+      if (left === 0 || left % 30 === 0 || pending().length) void reconnect();
     }, 1000);
     const send = (event: string) => {
-      void api("/student/sittings/" + s.id + "/" + event, {})
-        .then(sync)
-        .catch(() => fail("Reconnect to sync exam status."));
+      const paths = pending();
+      paths.push(
+        "/student/sittings/" +
+          s.id +
+          "/" +
+          event +
+          "?token=" +
+          crypto.randomUUID(),
+      );
+      sessionStorage.setItem(key, JSON.stringify(paths));
+      if (event === "tab" || paths.length + s.exits >= 3) lock(true);
+      void reconnect();
     };
+    window.addEventListener("online", reconnect);
+    if (pending().length) void reconnect();
     function hidden() {
       if (document.hidden) send("tab");
     }
@@ -81,6 +127,8 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
       document.addEventListener("fullscreenchange", exit);
     }
     return () => {
+      disposed = true;
+      window.removeEventListener("online", reconnect);
       clearInterval(t);
       document.removeEventListener("visibilitychange", hidden);
       document.removeEventListener("fullscreenchange", exit);
@@ -219,11 +267,18 @@ export default function Exam({ id, close }: { id: string; close: () => void }) {
                 </>
               )}
             </div>
-            {seconds <= 0 ? (
+            {locked && s.state === "writing" ? (
+              <p>Exam locked. Synchronizing…</p>
+            ) : seconds <= 0 ? (
               <p>Time is up. Checking submission status…</p>
             ) : s.state === "upload" ? (
               <section>
                 <h2>Submit your answer sheet</h2>
+                <p>
+                  Using another phone? Sign in there with this account and
+                  select Resume. This session ends when you sign in there. The
+                  deadline stays the same.
+                </p>
                 <button
                   className="ghost"
                   onClick={() => {

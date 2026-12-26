@@ -22,8 +22,10 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 8. Offline OCR language pack selection and embedded diagram extraction for single-reference PDF and DOCX examples
 - [ ] 8. Comprehensive subject verification, OCR fallback, exact grouped questions and diagrams
 - [x] 9. Normalize numerical variants and count recurring questions
-- [ ] 9. Semantic and numeric deduplication with frequency tracking
+- [x] 9. Count distinct source papers, match common paraphrases and group injected similarity vectors
+- [ ] 9. Validate live semantic matching on permitted multilingual material
 - [x] 10. Automatic section-aware generation and temporary source cleanup
+- [x] 10. Match approved template slots and shorten incomplete papers by marks in synthetic tests
 - [ ] 10. Strict board templates and adjusted timing validated against approved papers
 - [x] 11. Load approved catalog metadata and keep prompts hidden before start
 - [x] 11. Private bookmarks and post-attempt access to printable paper content
@@ -33,10 +35,12 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 12. Record in-exam reports by attempt and display captured diagrams with zoom
 - [ ] 12. Verify complex diagram layout and reviewed content issue workflow
 - [x] 13. Server expiry, first reported tab switch and third reported fullscreen exit
+- [x] 13. Deduplicate repeated discipline events by attempt and event ID
 - [ ] 13. Server deadlines, offline recovery and discipline policies
 - [x] 14. Lock paper and allow one PDF during a separate 30-minute window
 - [x] 14. Assemble camera images into one PDF on device (simulated input)
-- [ ] 14. Real-device camera validation and secure mobile handover
+- [x] 14. Resume an upload on a second authenticated client and revoke the previous session
+- [ ] 14. Real-device camera validation and mobile handover
 - [x] 15. Validate synthetic grades and delete encrypted sheet on success
 - [ ] 15. AI handwriting evaluation, partial credit, independent checks and sheet deletion
 - [x] 16. Store per-question marks and explanations and return attempt history
@@ -49,6 +53,7 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 20. Local PostgreSQL, frontend build and 390px onboarding journey
 - [x] 20. Two synthetic PDFs through the mobile exam and submission window
 - [ ] 20. Browser and integration coverage, CI and deployment readiness
+
 
 
 

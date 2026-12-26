@@ -307,6 +307,7 @@ function Setup({ done }: { done: (p: Profile) => void }) {
   );
 }
 export default function Student() {
+  const [summary, show] = useState("");
   const [today] = useState(() => Date.now());
   const [p, save] = useState<Profile | null>(),
     [tab, go] = useState("Home"),
@@ -381,6 +382,7 @@ export default function Student() {
         ))}
       </nav>
       {error && <p role="alert">{error}</p>}
+      {summary && <p role="status">{summary}</p>}
       {tab === "Home" && (
         <>
           <h2>Welcome, {p.name}</h2>
@@ -637,6 +639,14 @@ export default function Student() {
                         const generated = await api(
                           "/student/collections/" + c.id + "/generate",
                           {},
+                        );
+                        show(
+                          generated.identified +
+                            " identified · " +
+                            generated.duplicates +
+                            " duplicates removed · " +
+                            generated.unique +
+                            " unique questions saved",
                         );
                         if (generated.excluded)
                           fail(

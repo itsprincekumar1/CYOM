@@ -31,3 +31,9 @@ Timing currently uses 2.25 minutes per mark capped at 180 minutes, with a provis
 Use a separate random CYOM_OIDC_SESSION_KEY (at least 32 characters) on the API. For Google set CYOM_GOOGLE_CLIENT_ID and CYOM_GOOGLE_CLIENT_SECRET. For mobile set CYOM_PHONE_CLIENT_ID, CYOM_PHONE_CLIENT_SECRET and CYOM_PHONE_ISSUER to a trusted HTTPS OpenID Connect issuer with mandatory SMS OTP. The issuer must return a verified phone_number claim in its signed ID token. Register WEB_ORIGIN/api/auth/provider/google/callback and WEB_ORIGIN/api/auth/provider/phone/callback respectively. Keep all secrets in the server environment.
 
 New identities receive private accounts. Email collisions require the original login, with no automatic linking. Phone sign-in uses a random internal alias. Export and account deletion accept an empty password for five minutes after a provider sign-in. Use a test tenant to verify callbacks before enabling public sign-in. The test suite mocks the provider response.
+
+### Optional matching and board templates
+
+Question matching first normalizes numbers and common paraphrases locally. Setting all of CYOM_EMBEDDING_URL (full HTTPS embeddings endpoint), CYOM_EMBEDDING_MODEL and CYOM_EMBEDDING_KEY enables semantic matching for eligible prompts. This sends normalized text to the configured provider. Use only with an approved data policy. Images, multipart items and numeric or negated questions are excluded from vector comparisons. Similarity at or above 0.96 merges candidates. Calibrate on permitted samples before production use.
+
+Set template to true on one reviewed catalog paper per board, grade and subject to use its section and mark slots for custom mocks. Missing slots reduce the duration in proportion to available marks. Without a matching template, generation uses the provisional rules above. In the submission window, signing in on another phone invalidates the prior session and resumes the same server deadline.

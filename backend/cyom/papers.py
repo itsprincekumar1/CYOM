@@ -1,13 +1,13 @@
 import json
 import math
 import random
-import re
 from collections import defaultdict
 
 from fastapi import HTTPException
 
 from . import clean, documents
 from .figures import required
+from .similarity import consolidate as merge
 from .storage import cipher
 
 rng = random.SystemRandom()
@@ -19,31 +19,6 @@ def seal(value):
 
 def read(value):
     return json.loads(cipher().decrypt(bytes(value))) if value else []
-
-
-def signature(q):
-    words = " ".join([q["text"], *(s["text"] for s in q["subparts"])]).lower()
-    words = re.sub(r"^(?:what is|define|explain)(?: the process of)?\s+", "", words)
-    return re.sub(r"\d+(?:\.\d+)?", "#", " ".join(words.split()).rstrip("?. "))
-
-
-def merge(pool, groups):
-    entries = {signature(q): q for q in pool}
-    for copies in groups:
-        first = copies[0]
-        prompt = re.split(r"(?im)^\s*(?:solution|answer key|explanation|page \d+|roll no)\b", first["text"])[
-            0
-        ]
-        for text in re.split(r"\n\s*OR\s*\n", prompt):
-            q = {k: first[k] for k in ("section", "options", "subparts")}
-            q.update(text=text.strip(), marks=first["marks"] or (1 if q["options"] else 2), frequency=0)
-            key = signature(q)
-            if first.get("figure"):
-                q["figure"] = first["figure"]
-            if not key or (required(text) and not q.get("figure")):
-                continue
-            entries.setdefault(key, q)["frequency"] += len({r["document_id"] for r in copies})
-    return list(entries.values())
 
 
 def sample(pool):
@@ -58,6 +33,39 @@ def sample(pool):
             rng.shuffle(options)
             paper.append(dict(q, options=[dict(o, label=chr(65 + i)) for i, o in enumerate(options)]))
     return paper
+
+
+def assemble(pool, c):
+    from .catalog import approved
+
+    matches = [
+        r
+        for r in approved().values()
+        if r.get("template")
+        and (r["board"], r["grade"], r["subject"]) == (c.get("board"), c.get("grade"), c["subject"])
+    ]
+    if not matches:
+        questions = sample(pool)
+        return questions, min(180, math.ceil(sum(q["marks"] for q in questions) * 2.25))
+    template = matches[0]
+    available = list(pool)
+    result = []
+    for slot in template["questions"]:
+        candidates = [
+            q
+            for q in available
+            if q["marks"] == slot["marks"]
+            and bool(q["options"]) == bool(slot["options"])
+            and (not q["section"] or q["section"].casefold() == slot["section"].casefold())
+        ]
+        if candidates:
+            chosen = rng.choices(candidates, weights=[q["frequency"] for q in candidates])[0]
+            available.remove(chosen)
+            result.append(dict(sample([chosen])[0], section=slot["section"]))
+    if not result:
+        raise HTTPException(422, "No questions match the approved sections and marks. Add another paper.")
+    share = sum(q["marks"] for q in result) / sum(q["marks"] for q in template["questions"])
+    return result, math.ceil(template["minutes"] * share)
 
 
 def generate(db, c):
@@ -91,19 +99,23 @@ def generate(db, c):
             groups.append([dict(q, document_id=file["id"])])
     if files and not groups:
         raise HTTPException(422, "No numbered questions found. Try a clearer paper.")
-    pool = merge(read(c["pool"]), groups)
+    previous = read(c["pool"])
+    pool = merge(previous, groups)
+    duplicates = len(groups) + len(previous) - len(pool)
     if not pool:
         raise HTTPException(422, "No usable questions found.")
-    questions = sample(pool)
+    questions, minutes = assemble(pool, c)
     total = sum(q["marks"] for q in questions)
     row = db.execute(
         """INSERT INTO papers(project_id,snapshot,minutes,marks,question_count)
     VALUES (%s,%s,%s,%s,%s) RETURNING id""",
-        (pid, seal(questions), min(180, math.ceil(total * 2.25)), total, len(questions)),
+        (pid, seal(questions), minutes, total, len(questions)),
     ).fetchone()
     db.execute(
         "UPDATE student_collections SET pool=%s,question_count=%s WHERE project_id=%s",
         (seal(pool), len(pool), pid),
     )
     db.execute("DELETE FROM documents WHERE project_id=%s", (pid,))
-    return dict(row, excluded=excluded)
+    return dict(
+        row, excluded=excluded, identified=len(groups) + excluded, duplicates=duplicates, unique=len(pool)
+    )

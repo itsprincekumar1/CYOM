@@ -612,7 +612,9 @@ def test_student_paper(database, monkeypatch):
     assert b.post(start).status_code == 409
     action = "/student/sittings/" + sitting["id"]
     for i in (1, 2):
-        assert b.post(action + "/exit").json()["exits"] == i
+        url = action + "/exit?token=" + str(uuid4())
+        assert b.post(url).json()["exits"] == i
+        assert b.post(url).json()["exits"] == i
     assert b.post(action + "/exit").json()["state"] == "closed"
     assert b.get("/student/history").json()[0]["state"] == "terminated"
     sid = b.post(start).json()["id"]
@@ -701,6 +703,11 @@ def test_student_paper(database, monkeypatch):
     assert b.get("/student/history").json()[0]["reports"] == [1]
     assert b.get(review).status_code == 409
     assert b.post("/student/sittings/" + original["id"] + "/finish").is_success
+    phone = client()
+    assert phone.post("/auth/login", json=creds).is_success
+    assert b.get("/student/active").status_code == 401
+    b = phone
+    assert b.get("/student/active").json()["id"] == original["id"]
     assert b.post("/student/abandon/" + original["id"]).is_success
     assert b.post("/student/library/demo/bookmark").json()["saved"]
     assert b.get("/student/library").json()[0]["saved"]

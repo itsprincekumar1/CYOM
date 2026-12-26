@@ -132,7 +132,7 @@ def listing(user=Depends(ready), db=Depends(connection)):
 
 def owned(cid: UUID, user=Depends(ready), db=Depends(connection)):
     row = db.execute(
-        """SELECT c.*,p.subject FROM student_collections c JOIN projects p ON p.id=c.project_id
+        """SELECT c.*,p.subject,p.board,p.grade FROM student_collections c JOIN projects p ON p.id=c.project_id
     JOIN workspaces w ON w.id=p.workspace_id WHERE p.id=%s AND w.owner_id=%s FOR UPDATE OF p,c""",
         (cid, user["id"]),
     ).fetchone()
@@ -229,9 +229,23 @@ def start(pid: UUID, user=Depends(ready), db=Depends(connection)):
 
 
 @router.post("/sittings/{sid}/{event}")
-def act(sid: UUID, event: Literal["finish", "exit", "tab"], user=Depends(ready), db=Depends(connection)):
+def act(
+    sid: UUID,
+    event: Literal["finish", "exit", "tab"],
+    token: UUID | None = None,
+    user=Depends(ready),
+    db=Depends(connection),
+):
     row = active(db, user["id"])
     if not row or row["id"] != sid or row["state"] != "writing":
+        return present(row)
+    if (
+        token
+        and not db.execute(
+            "INSERT INTO sitting_events VALUES (%s,%s,%s) ON CONFLICT DO NOTHING RETURNING token",
+            (sid, token, event),
+        ).fetchone()
+    ):
         return present(row)
     if event == "exit" and row["exits"] < 2:
         db.execute("UPDATE sittings SET exits=exits+1 WHERE id=%s", (sid,))

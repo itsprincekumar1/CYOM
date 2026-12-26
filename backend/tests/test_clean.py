@@ -109,3 +109,42 @@ def test_docx_inline_diagram():
     figures = {}
     list(docx_pages(f.getvalue(), figures=figures))
     assert figures["Study the graph below."].startswith("data:image/png;base64,")
+
+
+def test_similar_questions_once_per_source(monkeypatch):
+    from cyom import similarity
+    from cyom.questions import parse
+
+    prompts = parse(
+        [
+            {
+                "text": "1. Explain photosynthesis.\n2. How do plants use light to make food?\n3. What is not photosynthesis?\n4. Find x = 12.\n5. Calculate x = 35."
+            }
+        ]
+    )
+
+    def embeddings(inputs):
+        assert len(inputs) == 2
+        return [[1.0, 0.0], [1.0, 0.0]]
+
+    monkeypatch.setattr(similarity, "vectors", embeddings)
+    questions = merge([], [[dict(q, document_id=1)] for q in prompts])
+    assert len(questions) == 3
+    assert all(q["frequency"] == 1 for q in questions)
+    assert merge(questions, [[dict(prompts[1], document_id=2)]])[0]["frequency"] == 2
+
+
+def test_board_template(monkeypatch):
+    from cyom import catalog
+    from cyom.papers import assemble
+
+    profile = dict(subject="English", board="UP", grade=10)
+    q = dict(text="Write a letter.", section="", marks=5, frequency=1, options=[], subparts=[])
+    slots = [dict(q, section="Section B"), dict(q, section="Section A", marks=1)]
+    monkeypatch.setattr(
+        catalog, "approved", lambda: {"sample": dict(profile, template=True, minutes=60, questions=slots)}
+    )
+    paper, minutes = assemble([q], profile)
+    assert paper == [dict(q, section="Section B")] and minutes == 50
+    with pytest.raises(HTTPException):
+        assemble([dict(q, marks=2)], profile)
