@@ -100,7 +100,14 @@ def test_projects(database):
     second = a.post("/workspaces", json={"name": "Second"}).json()["id"]
     path = f"/workspaces/{first}/projects"
     other = f"/workspaces/{second}/projects"
-    data = {"name": " Mechanics "}
+    assert a.post(path, json={"name": "Outside coverage", "grade": 5}).status_code == 422
+    data = {
+        "name": " Mechanics ",
+        "board": "State board",
+        "state_board": "Example",
+        "grade": 12,
+        "subject": "Physics",
+    }
     assert client().get(path).status_code == 401
     assert b.get(path).status_code == 404
     assert b.post(path, json=data).status_code == 404
@@ -421,6 +428,7 @@ def test_recovery(database, monkeypatch):
     from cyom import mail
 
     sent = {}
+    monkeypatch.setenv("CYOM_LOCAL_MAIL", "1")
     monkeypatch.setattr(mail, "deliver", lambda email, purpose, code: sent.update({purpose: code}))
     a = client()
     creds = dict(email="verify@example.org", password="a long test password")
@@ -484,11 +492,33 @@ def test_exam_journey(database, monkeypatch):
     url = p + "/attempts/" + uid
     assert b.get(url).status_code == 404
     assert "answer" not in a.get(url).json()["items"][0]
+    from cyom import practice
+
+    monkeypatch.setattr(practice, "scan", lambda *_: True)
+    answer_image = Image.new("RGB", (1200, 540), "white")
+    pen = ImageDraw.Draw(answer_image)
+    for index, line in enumerate(["1. A", "2. B", "3. A"]):
+        pen.text((80, 50 + index * 130), line, font=font, fill="black")
+    sheet = BytesIO()
+    answer_image.save(sheet, format="JPEG", quality=95)
+    sheet_headers = {"X-Filename": "answers.jpeg"}
+    assert b.post(url + "/sheet", headers=sheet_headers, content=sheet.getvalue()).status_code == 404
+    reviewed = a.post(url + "/sheet", headers=sheet_headers, content=sheet.getvalue())
+    reviewed.raise_for_status()
+    assert len(reviewed.json()["pages"]) == 1
+    assert a.get(url).json()["answers"] == {}
     ans = {"0": "A", "1": "B"}
     a.put(url, json=dict(revision=0, answers=ans)).raise_for_status()
     assert a.get(url).json()["answers"] == ans
     result = a.put(url, json=dict(revision=1, answers=ans, submit=True)).json()
     assert result["summary"]["total"] == 0.75
+    revision = {"id": str(uuid4()), "confirmed": True}
+    assert a.post(url + "/revision", json=revision).is_success
+    assert len(a.get(p + "/exams/" + revision["id"]).json()["items"]) == 2
+    assert a.post(url + "/scores/1", json={"points": 0}).status_code == 422
+    reviewed = a.post(url + "/scores/1", json={"points": 0.5, "reason": "Correct method"})
+    assert reviewed.json()["summary"]["total"] == 1.5
+    assert b.post(url + "/scores/1", json={"points": 1, "reason": "Wrong owner"}).status_code == 404
     assert a.put(url, json=dict(revision=0, answers={}, submit=True)).json()["answers"] == ans
     assert b.get(p + "/attempts").status_code == 404
     assert grade(
@@ -496,6 +526,16 @@ def test_exam_journey(database, monkeypatch):
     ) == ("correct", 2)
     uid = str(uuid4())
     a.post(start, json={"id": uid, "confirmed": True}).raise_for_status()
+    from concurrent.futures import ThreadPoolExecutor
+
+    url = p + "/attempts/" + uid
+
+    def save_one(i):
+        return a.put(url, json=dict(revision=0, answers={"0": str(i)})).status_code
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        statuses = list(pool.map(save_one, range(8)))
+    assert statuses.count(200) == 1 and statuses.count(409) == 7
     with psycopg.connect(accounts.DATABASE_URL) as db:
         db.execute("UPDATE attempts SET deadline=now() WHERE id=%s", (uid,))
     assert a.get(p + "/attempts/" + uid).json()["submitted_at"]

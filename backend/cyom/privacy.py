@@ -62,7 +62,8 @@ def export(user=Depends(authenticate), db=Depends(connection)):
             folder = str(space["id"]) + "/"
             write(folder + "workspace", space)
             for project in db.execute(
-                "SELECT id,name FROM projects WHERE workspace_id=%s", (space["id"],)
+                "SELECT id,name,board,state_board,grade,subject FROM projects WHERE workspace_id=%s",
+                (space["id"],),
             ).fetchall():
                 path = folder + str(project["id"]) + "/"
                 pid = project["id"]

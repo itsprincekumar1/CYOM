@@ -7,7 +7,13 @@ import Documents from "./Documents";
 import { useEffect, useState } from "react";
 
 type Space = { id: string; name: string };
-type Project = Space & { created_at: string };
+type Project = Space & {
+  board: string;
+  state_board: string;
+  grade: number | null;
+  subject: string;
+  created_at: string;
+};
 type Student = { id: string; verified: boolean; email: string };
 
 export default function Home() {
@@ -146,12 +152,15 @@ export default function Home() {
                   onSubmit={(e) => {
                     e.preventDefault();
                     const form = e.currentTarget;
-                    const name = new FormData(form).get("name");
+                    const fields = new FormData(form);
                     void run(async () => {
                       const project = await api(
                         "/workspaces/" + active.id + "/projects",
                         "POST",
-                        { name },
+                        {
+                          ...Object.fromEntries(fields),
+                          grade: fields.get("grade") || null,
+                        },
                       );
                       setProjects([project, ...projects]);
                       form.reset();
@@ -168,6 +177,38 @@ export default function Home() {
                       placeholder="e.g. Mechanics mock exam"
                     />
                   </label>
+                  <div className="tag-fields">
+                    <label>
+                      Board
+                      <select name="board">
+                        <option value="">Unspecified</option>
+                        <option>CBSE</option>
+                        <option>ICSE</option>
+                        <option>State board</option>
+                      </select>
+                    </label>
+                    <label>
+                      Class
+                      <select name="grade">
+                        <option value="">Unspecified</option>
+                        {[6, 7, 8, 9, 10, 11, 12].map((n) => (
+                          <option key={n}>{n}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      State board name
+                      <input name="state_board" maxLength={120} />
+                    </label>
+                    <label>
+                      Subject
+                      <input
+                        name="subject"
+                        maxLength={120}
+                        placeholder="Any subject"
+                      />
+                    </label>
+                  </div>
                   <button disabled={busy}>Create project</button>
                 </form>
                 <div aria-live="polite">
@@ -179,6 +220,16 @@ export default function Home() {
                       {projects.map((project) => (
                         <li key={project.id}>
                           <strong>{project.name}</strong>
+                          <div>
+                            {[
+                              project.board,
+                              project.state_board,
+                              project.grade && "Class " + project.grade,
+                              project.subject,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </div>
                           <small>
                             Created{" "}
                             {new Date(project.created_at).toLocaleDateString()}

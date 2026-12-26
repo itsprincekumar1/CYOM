@@ -31,8 +31,10 @@ def extract(data, suffix, selected=None):
             raise ValueError("Extraction limit reached")
         pages.append({"text": text, "confidence": score})
     from .layout import inspect
+    from .render import pagination
 
     return {
+        "rendered":pagination(data) if suffix=="docx" and not selected else None,
         "layout": inspect(data, suffix, pages, selected),
         "pages": pages,
         "questions": [] if selected else parse(pages),

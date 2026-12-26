@@ -41,6 +41,7 @@ def parse(pages):
                     page=page,
                     line=line_no,
                     section=section,
+                    explanation="",
                     text="",
                     marks=None,
                     options=[],
@@ -50,6 +51,10 @@ def parse(pages):
                 questions.append(current)
                 line = start[4]
             if current is None:
+                continue
+            explanation = re.match(r"^(?:explanation|solution)\s*[:\-]\s*(.+)", line, re.I)
+            if explanation:
+                current["explanation"] = explanation[1]
                 continue
             answer = ANSWER.match(line)
             if answer:

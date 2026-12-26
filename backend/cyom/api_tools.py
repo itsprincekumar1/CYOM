@@ -1,3 +1,4 @@
+import json
 import logging
 import time
 from uuid import UUID, uuid4
@@ -19,12 +20,15 @@ def setup(app):
         r.headers["Cache-Control"] = "no-store"
         route = getattr(request.scope.get("route"), "path", "unknown")
         log.info(
-            "request=%s method=%s route=%s status=%d ms=%d",
-            request.state.trace,
-            request.method,
-            route,
-            r.status_code,
-            1000 * (time.monotonic() - start),
+            json.dumps(
+                dict(
+                    request_id=request.state.trace,
+                    method=request.method,
+                    route=route,
+                    status=r.status_code,
+                    elapsed_ms=round(1000 * (time.monotonic() - start), 1),
+                )
+            )
         )
         return r
 

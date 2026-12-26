@@ -36,8 +36,13 @@ def duration(text):
         text,
         re.I,
     )
-    if match:
-        value = round(float(match[1]) * (60 if match[2].lower().startswith("h") else 1))
+    if match and len(match[1]) < 8:
+        hours = match[2].lower().startswith("h")
+        value = round(float(match[1]) * (60 if hours else 1))
+        if hours:
+            extra = re.match(r"\s*(\d{1,2})\s*min", text[match.end() :], re.I)
+            if extra and int(extra[1]) < 60:
+                value += int(extra[1])
         if 1 <= value <= 480:
             return value
 
@@ -70,6 +75,11 @@ def preset(db, pid):
 
     def average(field, fallback):
         values = [p[field] for p in papers if p[field]]
+        if len(values) >= 3:
+            from statistics import median
+
+            middle = median(values)
+            values = [v for v in values if middle / 3 <= v <= middle * 3]
         return mean(values) if values else fallback
 
     return dict(

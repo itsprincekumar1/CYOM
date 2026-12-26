@@ -67,13 +67,8 @@ def freeze(data: Freeze, pid=Depends(project), db=Depends(connection), user=Depe
     lookup = {(str(q["document_id"]), q["ordinal"]): (n, q) for n, g in enumerate(source) for q in g}
     seen = set()
     for item in data.items:
-        found = lookup.get((str(item.get("document_id")), str(item.get("ordinal"))))
-        if found is None:
-            found = (
-                lookup.get((str(item.get("document_id")), int(item["ordinal"])))
-                if isinstance(item.get("ordinal"), int)
-                else None
-            )
+        ordinal = item.get("ordinal")
+        found = lookup.get((str(item.get("document_id")), ordinal)) if type(ordinal) is int else None
         if not found or found[0] in seen:
             raise HTTPException(409, "Duplicate or unavailable source.")
         n, q = found
@@ -87,6 +82,11 @@ def freeze(data: Freeze, pid=Depends(project), db=Depends(connection), user=Depe
             original = variation(original)
         if jsonable_encoder(original) != item:
             raise HTTPException(409, "Source changed. Preview again.")
+    if any(
+        sum(q["tags"]["topic"] == topic for q in data.items) < amount
+        for topic, amount in data.settings.quotas.items()
+    ):
+        raise HTTPException(409, "Topic quota mismatch.")
     saved = db.execute(
         """INSERT INTO exams VALUES (%s,%s,%s,%s,%s,now()) ON CONFLICT DO NOTHING RETURNING id""",
         (data.id, pid, data.settings.title, data.settings.minutes, encode(data.id, "exam", payload)),
@@ -191,7 +191,7 @@ def view(row, frozen):
         state.update(scores=rows, summary=report(frozen, rows), items=frozen["items"])
     else:
         state["items"] = [
-            {k: v for k, v in item.items() if k not in ("answer", "generated_exact")}
+            {k: v for k, v in item.items() if k not in ("answer", "generated_exact", "explanation")}
             for item in frozen["items"]
         ]
     return state
@@ -285,7 +285,17 @@ def sheet(
     ).rowcount:
         raise HTTPException(409, "Attempt ended.")
     audit(db, user, "sheet", aid)
-    return {"pages": pages, "mapped": map_sheet(pages, frozen["items"])}
+    mapped = map_sheet(pages, frozen["items"])
+    flags = []
+    if any(p["confidence"] is not None and p["confidence"] < 80 for p in pages):
+        flags.append("Low OCR confidence. Compare every response with the original.")
+    for i, q in enumerate(frozen["items"]):
+        value = mapped.get(str(i), "")
+        if not value or (
+            q["options"] and value.casefold() not in [o["label"].casefold() for o in q["options"]]
+        ):
+            flags.append(f"Check answer {i + 1} before applying.")
+    return {"pages": pages, "mapped": mapped, "flags": flags}
 
 
 class Change(BaseModel):
@@ -327,3 +337,33 @@ def change(
     row["result"] = encode(aid, "scores", items)
     db.execute("UPDATE attempts SET result=%s WHERE id=%s", (row["result"], aid))
     return view(row, frozen)
+
+
+@router.post("/attempts/{aid}/revision")
+def revision_exam(
+    aid: UUID, data: Start, pid=Depends(project), db=Depends(connection), user=Depends(current)
+):
+    row, frozen = locked(db, pid, aid)
+    if not row["submitted_at"]:
+        raise HTTPException(409, "Submit the original attempt first.")
+    results = decode(aid, "scores", row["result"])
+    missed = [q for q, s in zip(frozen["items"], results) if s["state"] != "correct"]
+    if not missed:
+        raise HTTPException(409, "All questions correct. Use Reattempt for another practice run.")
+    settings = dict(
+        frozen["settings"],
+        title="Revision · " + frozen["settings"]["title"][:100],
+        count=len(missed),
+        quotas={},
+    )
+    snapshot = dict(id=data.id, items=missed, settings=settings, revision_of=aid)
+    if not db.execute(
+        """INSERT INTO exams(id,project_id,title,minutes,snapshot)
+        VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+        (data.id, pid, settings["title"], settings["minutes"], encode(data.id, "exam", snapshot)),
+    ).rowcount:
+        if exam(db, pid, data.id).get("revision_of") != str(aid):
+            raise HTTPException(409, "Exam already exists.")
+    else:
+        audit(db, user, "revision", data.id)
+    return {"id": data.id}

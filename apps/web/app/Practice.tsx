@@ -7,6 +7,8 @@ type Item = {
   marks: number;
   answer: string | null;
   filename: string;
+  section?: string;
+  explanation?: string;
   page: number;
   number: string;
   related: boolean;
@@ -48,6 +50,8 @@ type Score = {
   estimate?: {
     points: number;
     confidence: number;
+    correctness: number;
+    coverage: number;
     evidence: string;
     reason: string;
   };
@@ -85,6 +89,7 @@ type Preset = {
 };
 type Sheet = {
   pages: { text: string; confidence: number | null }[];
+  flags: string[];
   mapped: Record<string, string>;
 };
 type Call = <T>(path: string, body?: unknown, method?: string) => Promise<T>;
@@ -93,6 +98,7 @@ function Question({ q, n }: { q: Item; n: number }) {
   return (
     <div className="stem">
       <small>
+        {q.section && q.section + " · "}
         {q.related ? "Related · recall variation" : "Source"} · {q.filename} ·
         p. {q.page} · Q{q.number} · {q.marks} marks
       </small>
@@ -345,6 +351,11 @@ function Active({
         {checking && <div>Scanning and reading answers…</div>}
         {sheet && (
           <>
+            {sheet.flags.map((flag) => (
+              <div key={flag} role="alert">
+                {flag}
+              </div>
+            ))}
             <details>
               <summary>Recognized text</summary>
               {sheet.pages.map((p, i) => (
@@ -428,7 +439,7 @@ export default function Practice({
   const [attempt, setAttempt] = useState<Attempt>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [revision, setRevision] = useState("");
+
   const call = useCallback<Call>(
     async (path, body, method) => {
       const file = body instanceof File;
@@ -495,6 +506,7 @@ export default function Practice({
         className="editor practice"
         ref={dialog}
         aria-label="Practice exams"
+        onClose={() => setAttempt(undefined)}
         onCancel={(e) => {
           if (
             playing &&
@@ -563,23 +575,17 @@ export default function Practice({
               <button
                 onClick={() =>
                   run(async () => {
-                    setRevision(
-                      [
-                        ...new Set(
-                          attempt.items
-                            .filter(
-                              (_, i) => attempt.scores[i].state !== "correct",
-                            )
-                            .map((q) => q.tags.topic)
-                            .filter(Boolean),
-                        ),
-                      ].join(", "),
-                    );
-                    await home();
+                    const id = crypto.randomUUID();
+                    await call("/attempts/" + attempt.id + "/revision", {
+                      id,
+                      confirmed: true,
+                    });
+                    setLobby(await call("/exams/" + id));
+                    setAttempt(undefined);
                   })
                 }
               >
-                Revise missed topics
+                Revise missed questions
               </button>
             </div>
             {attempt.items.map((q, i) => {
@@ -595,6 +601,7 @@ export default function Practice({
                     <div>
                       Answer: {q.answer || "No key"}{" "}
                       {q.options.find((o) => o.label === q.answer)?.text}
+                      {q.explanation && <div>Explanation: {q.explanation}</div>}
                     </div>
                   )}
                   {r.reason && <small>Override: {r.reason}</small>}
@@ -603,6 +610,15 @@ export default function Practice({
                       AI-assisted practice estimate: {r.estimate.points} marks ·
                       confidence {r.estimate.confidence}. {r.estimate.reason}{" "}
                       Evidence: “{r.estimate.evidence}”
+                      <div>
+                        Correctness (70% weight):{" "}
+                        {Math.round(r.estimate.correctness * 100)}%. Coverage
+                        (30% weight): {Math.round(r.estimate.coverage * 100)}%.
+                      </div>
+                      <small>
+                        Practice only. This may be wrong. Your score changes
+                        only if you record an override.
+                      </small>
                     </blockquote>
                   )}
                   <details className="controls">
@@ -751,6 +767,31 @@ export default function Practice({
           </>
         ) : (
           <>
+            {past.some((a) => a.summary) && (
+              <details open>
+                <summary>Performance over time</summary>
+                {past
+                  .filter((a) => a.summary)
+                  .slice(0, 10)
+                  .map((a) => (
+                    <div className="trend" key={a.id}>
+                      <span>
+                        {a.title} ·{" "}
+                        {new Date(a.started_at).toLocaleDateString()}
+                      </span>
+                      <progress
+                        aria-label={a.title}
+                        max="100"
+                        value={Math.max(0, a.summary!.percentage)}
+                      />
+                      <span>
+                        {a.summary!.percentage}%{" "}
+                        {a.summary!.provisional ? "pending review" : ""}
+                      </span>
+                    </div>
+                  ))}
+              </details>
+            )}
             <h3>Attempt history</h3>
             {past.length === 0 && <small>No attempts yet.</small>}
             {past.map((a) => (
@@ -803,7 +844,7 @@ export default function Practice({
                   <p>Upload a numbered paper and wait for extraction first.</p>
                 ) : (
                   <form
-                    key={revision + JSON.stringify(preset)}
+                    key={JSON.stringify(preset)}
                     onSubmit={(e) => {
                       e.preventDefault();
                       const f = new FormData(e.currentTarget);
@@ -837,9 +878,7 @@ export default function Practice({
                       Exam name
                       <input
                         name="title"
-                        defaultValue={
-                          revision ? "Revision mock" : "Practice exam"
-                        }
+                        defaultValue={"Practice exam"}
                         required
                       />
                     </label>
@@ -882,7 +921,7 @@ export default function Practice({
                       Topics, comma separated
                       <input
                         name="topics"
-                        defaultValue={revision}
+                        defaultValue=""
                         placeholder={preset.tags.topic.join(", ")}
                       />
                     </label>

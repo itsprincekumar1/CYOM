@@ -386,3 +386,13 @@ summary {
     break-inside: avoid;
   }
 }
+.trend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.6rem 0;
+}
+.trend progress {
+  accent-color: #087056;
+}

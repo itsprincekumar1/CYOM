@@ -39,6 +39,13 @@ jobs:
           python -m cyom.integration
       - run: ruff check backend && ruff format --check backend
       - run: cd backend && python -m pytest -q
+      - name: Validate DOCX pagination on generated material
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libreoffice-writer fonts-dejavu-core
+          pip install python-docx
+          cd backend
+          CYOM_SOFFICE=/usr/bin/soffice python -m pytest -q tests/test_render.py
       - working-directory: apps/web
         run: |
           npx prettier --check app

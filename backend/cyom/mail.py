@@ -51,6 +51,8 @@ class Reset(Code):
 def send(db, email, purpose):
     throttle(db, purpose + ":" + email)
     user = db.execute("SELECT id FROM students WHERE email=%s", (email,)).fetchone()
+    if not os.getenv("SMTP_HOST") and (secure or os.getenv("CYOM_LOCAL_MAIL") != "1"):
+        raise HTTPException(503, "Email delivery is not configured.")
     if user:
         code = secrets.token_urlsafe(24)
         db.execute(

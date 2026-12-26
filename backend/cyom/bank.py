@@ -50,11 +50,13 @@ def group(questions):
         entry = groups.setdefault(signature(q), [])
         entry.append(
             {
-                k: q[k]
+                k: q.get(k, "")
                 for k in (
                     "filename",
                     "document_id",
                     "ordinal",
+                    "section",
+                    "explanation",
                     "number",
                     "page",
                     "line",
