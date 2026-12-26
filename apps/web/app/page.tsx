@@ -9,7 +9,7 @@ export default function Home() {
     [error, fail] = useState(""),
     [dark, theme] = useState(false);
   useEffect(() => {
-    queueMicrotask(()=>theme(localStorage.theme === "dark"));
+    queueMicrotask(() => theme(localStorage.theme === "dark"));
     api("/auth/me")
       .then((u) => set(u.verified ? "student" : "verify"))
       .catch(() => set("home"));
@@ -173,4 +173,3 @@ export default function Home() {
     </div>
   );
 }
-

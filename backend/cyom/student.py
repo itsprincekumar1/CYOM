@@ -229,7 +229,10 @@ def act(sid: UUID, event: Literal["finish", "exit", "tab"], user=Depends(ready),
 async def submit(sid: UUID, request: Request, user=Depends(ready), db=Depends(connection)):
     import asyncio
 
-    from . import processor, storage
+    from . import evaluate, processor, storage
+
+    if not evaluate.configured():
+        raise HTTPException(503, "Grading is not configured. Your answer sheet has not been stored.")
 
     body = await documents.upload_body(request, None)
     row = active(db, user["id"])
@@ -239,6 +242,12 @@ async def submit(sid: UUID, request: Request, user=Depends(ready), db=Depends(co
     if not await asyncio.to_thread(processor.scan, body, "pdf"):
         raise HTTPException(422, "Sheet rejected.")
     await asyncio.to_thread(storage.validate, "answers.pdf", body)
+    from io import BytesIO
+
+    from pypdf import PdfReader
+
+    if len(PdfReader(BytesIO(body)).pages) > 30:
+        raise HTTPException(422, "Use a PDF of up to 30 pages.")
     db.execute(
         "UPDATE sittings SET state='submitted',sheet=%s WHERE id=%s", (storage.cipher().encrypt(body), sid)
     )

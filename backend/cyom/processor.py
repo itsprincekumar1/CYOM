@@ -171,9 +171,11 @@ def run_once():
 
 
 if __name__ == "__main__":
+    from . import evaluate
+
     while True:
         try:
-            if not run_once():
+            if not run_once() and not evaluate.run_once():
                 time.sleep(2)
         except psycopg.Error:
             LOG.warning("Job database unavailable")

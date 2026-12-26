@@ -1,3 +1,4 @@
+import History from "./History";
 import { useEffect, useState } from "react";
 import { api } from "./client";
 import Account from "./Account";
@@ -214,7 +215,7 @@ function Setup({ done }: { done: (p: Profile) => void }) {
   );
 }
 export default function Student() {
-const [today]=useState(()=>Date.now());
+  const [today] = useState(() => Date.now());
   const [p, save] = useState<Profile | null>(),
     [tab, go] = useState("Home"),
     [list, update] = useState<Collection[]>([]),
@@ -437,9 +438,8 @@ const [today]=useState(()=>Date.now());
       )}
       {tab === "Mock Tests" && <p>No reviewed papers are available yet.</p>}
       {["Performance", "Results"].includes(tab) && (
-        <p>No graded attempts yet.</p>
+        <History charts={tab === "Performance"} />
       )}
     </>
   );
 }
-

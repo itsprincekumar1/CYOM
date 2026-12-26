@@ -625,3 +625,35 @@ def test_student_paper(database, monkeypatch):
     with psycopg.connect(accounts.DATABASE_URL) as db:
         db.execute("UPDATE sittings SET finished=now()-interval '31 minutes' WHERE state='upload'")
     assert b.get("/student/active").json()["state"] == "closed"
+    from io import BytesIO
+
+    from pypdf import PdfWriter
+
+    from cyom import evaluate
+
+    sid = b.post(start).json()["id"]
+    assert b.post("/student/sittings/" + sid + "/finish").json()["state"] == "upload"
+    monkeypatch.setattr(evaluate, "configured", lambda: True)
+    monkeypatch.setattr(
+        evaluate,
+        "assess",
+        lambda *_: [
+            evaluate.Mark(
+                number=1,
+                status="correct",
+                awarded=2,
+                explanation="Correct",
+                chapter="Algebra",
+                difficulty="easy",
+            )
+        ],
+    )
+    writer = PdfWriter()
+    writer.add_blank_page(100, 100)
+    f = BytesIO()
+    writer.write(f)
+    assert b.post("/student/submit/" + sid, content=f.getvalue()).is_success
+    assert evaluate.run_once()
+    assert b.get("/student/history").json()[0]["result"]["total"] == 2
+    with psycopg.connect(accounts.DATABASE_URL) as db:
+        assert db.execute("SELECT sheet FROM sittings WHERE id=%s", (sid,)).fetchone()[0] is None

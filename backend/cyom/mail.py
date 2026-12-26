@@ -33,8 +33,8 @@ def deliver(email, purpose, code):
     elif not secure and os.getenv("CYOM_LOCAL_MAIL") == "1":
         path = Path.home() / ".cyom" / "mail"
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with (path / (secrets.token_hex(10) + ".eml")).open(
-            "xb", opener=lambda p, f: os.open(p, f, 0o600)
+        with open(
+            path / (secrets.token_hex(10) + ".eml"), "xb", opener=lambda p, f: os.open(p, f, 0o600)
         ) as f:
             f.write(msg.as_bytes())
     else:
