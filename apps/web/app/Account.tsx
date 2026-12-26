@@ -15,7 +15,7 @@ export default function Account() {
           if (
             action === "delete" &&
             !confirm(
-              "Permanently delete your account, workspaces, files and results? This cannot be undone.",
+              "Permanently delete your account, collections, files and results? This cannot be undone.",
             )
           )
             return;
@@ -46,12 +46,12 @@ export default function Account() {
           ZIP file private.
         </small>
         <label>
-          Current password
+          Current password (leave blank within 5 minutes of Google or phone
+          sign-in)
           <input
             type="password"
             autoComplete="current-password"
             name="password"
-            required
           />
         </label>
         <button value="export" disabled={busy}>

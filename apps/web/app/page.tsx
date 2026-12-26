@@ -5,14 +5,29 @@ import Student from "./Student";
 
 import { api } from "./client";
 export default function Home() {
+  const [providers, methods] = useState<string[]>([]);
   const [stage, set] = useState("loading"),
     [error, fail] = useState(""),
     [dark, theme] = useState(false);
   useEffect(() => {
     queueMicrotask(() => theme(localStorage.theme === "dark"));
+    api("/auth/provider/available")
+      .then(methods)
+      .catch(() => methods([]));
+    const message = new URLSearchParams(location.search).get("login");
+    if (message)
+      queueMicrotask(() => {
+        set("login");
+        fail(
+          message === "existing"
+            ? "An account already uses this email. Sign in with your password."
+            : "Sign-in failed. Please retry.",
+        );
+        history.replaceState(null, "", "/");
+      });
     api("/auth/me")
       .then((u) => set(u.verified ? "student" : "verify"))
-      .catch(() => set("home"));
+      .catch(() => set(message ? "login" : "home"));
   }, []);
   const demo = stage === "demo",
     login = stage === "login",
@@ -166,6 +181,13 @@ export default function Home() {
             >
               {login ? "Create account" : "Already registered?"}
             </button>
+            {providers.map((x) => (
+              <a className="ghost" key={x} href={"/api/auth/provider/" + x}>
+                {x === "google"
+                  ? "Continue with Google"
+                  : "Continue with mobile OTP"}
+              </a>
+            ))}
             {login && <Recovery />}
           </section>
         )}

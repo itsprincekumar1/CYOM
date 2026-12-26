@@ -6,7 +6,8 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 2. Add student profile and consent storage without replacing existing records
 - [x] 3. Mobile landing page, logo, themes and demo
 - [x] 4. Verified email, guardian approval and single session
-- [ ] 4. Google login and mobile OTP
+- [x] 4. Optional hosted sign-in with verified Google email or phone claims (mock provider)
+- [ ] 4. Live Google and SMS OTP verification with provider credentials
 - [x] 5. Academic onboarding, subject choices and goals
 - [x] 5. Academic profile editing and confirmed attempt reset while preserving saved papers
 - [ ] 5. Complete board subject catalog and remaining optional profile fields
@@ -45,6 +46,7 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 20. Local PostgreSQL, frontend build and 390px onboarding journey
 - [x] 20. Two synthetic PDFs through the mobile exam and submission window
 - [ ] 20. Browser and integration coverage, CI and deployment readiness
+
 
 
 

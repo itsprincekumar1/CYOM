@@ -11,3 +11,5 @@ pypdf>=6
 defusedxml>=0.7
 pypdfium2>=4.30,<6
 Pillow>=11
+Authlib>=1.10,<2
+itsdangerous>=2.2,<3

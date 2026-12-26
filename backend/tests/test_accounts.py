@@ -709,3 +709,39 @@ def test_student_paper(database, monkeypatch):
     assert b.post("/student/sittings/" + attempt + "/finish").is_success
     assert b.post("/student/abandon/" + attempt).is_success
     assert b.get("/student/library/demo/print").json()[0]["text"] == "Private prompt"
+
+
+def test_federation(database, monkeypatch):
+    from cyom import federation
+
+    issuer = "https://accounts.google.com"
+    claims = {"iss": issuer, "sub": "fixture", "email": "test@example.org", "email_verified": True}
+
+    class Provider:
+        async def authorize_access_token(self, request):
+            return {"id_token": "fixture", "userinfo": claims}
+
+    monkeypatch.setitem(federation.clients, "google", (issuer, Provider()))
+    a = client()
+    callback = "/auth/provider/google/callback"
+    assert a.get(callback, follow_redirects=False).status_code == 303
+    assert a.get("/auth/me").json()["verified"]
+    b = client()
+    assert b.get(callback, follow_redirects=False).status_code == 303
+    assert a.get("/auth/me").status_code == 401
+    claims["email_verified"] = False
+    c = client()
+    assert "failed" in c.get(callback, follow_redirects=False).headers["location"]
+    assert c.get("/auth/me").status_code == 401
+    assert b.post("/account/delete", json={"password": ""}).is_success
+    claims.clear()
+    claims.update(
+        iss="https://phone.example.org",
+        sub="test-student",
+        phone_number="+910000000000",
+        phone_number_verified=True,
+    )
+    monkeypatch.setitem(federation.clients, "phone", (claims["iss"], Provider()))
+    assert c.get("/auth/provider/phone/callback", follow_redirects=False).status_code == 303
+    assert c.get("/auth/me").json()["verified"]
+    assert c.post("/account/delete", json={"password": ""}).is_success

@@ -3,7 +3,7 @@ from tempfile import SpooledTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from argon2.exceptions import VerifyMismatchError
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -16,10 +16,20 @@ router = APIRouter(prefix="/account", dependencies=[Depends(guard)])
 
 
 class Password(BaseModel):
-    password: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=0, max_length=128)
 
 
-def authenticate(data: Password, user=Depends(current), db=Depends(connection)):
+def authenticate(request: Request, data: Password, user=Depends(current), db=Depends(connection)):
+    from .accounts import digest
+
+    if (
+        not data.password
+        and db.execute(
+            "SELECT 1 FROM student_identities WHERE student_id=%s AND recent_session=%s AND recent_until>now()",
+            (user["id"], digest(request.cookies.get(cookie, ""))),
+        ).fetchone()
+    ):
+        return user
     throttle(db, "private:" + user["email"])
     row = db.execute("SELECT password_hash FROM students WHERE id=%s", (user["id"],)).fetchone()
     try:
