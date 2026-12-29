@@ -62,6 +62,9 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 14. Resume an upload on a second authenticated client and revoke the previous session
 - [ ] 14. Real-device camera validation and mobile handover
 - [x] 15. Validate synthetic grades and delete encrypted sheet on success
+- [x] 15. Route source-line selection, question reports and grading through a shared provider and test local isolation from paid endpoints
+- [ ] 15. Validate local Gemma 3 extraction, question review and two-pass scoring with generated papers
+- [ ] 15. Repeat accuracy checks on the paid provider after local acceptance and billing approval
 - [x] 15. Test separate grading prompts and partial credit with synthetic responses and expire stale sheets
 - [x] 15. Preserve encrypted sheets across repeated provider errors, pause requests temporarily, show retry and deletion times, and recover automatically in a simulated outage
 - [ ] 15. Validate live handwriting and diagram grading against marked work and check sheet removal end to end

@@ -2,7 +2,6 @@
 
 import base64
 import json
-import os
 from io import BytesIO
 from typing import Literal
 
@@ -10,8 +9,9 @@ import httpx
 import psycopg
 import pypdfium2 as pdfium
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field
 
+from .ai import complete, configured
 from .papers import read
 from .storage import cipher
 
@@ -26,10 +26,8 @@ class Mark(BaseModel):
     difficulty: Literal["easy", "medium", "hard"]
 
 
-def configured():
-    return all(
-        os.getenv(k) for k in ("CYOM_VISION_KEY", "CYOM_VISION_MODEL", "CYOM_VISION_URL")
-    ) and os.environ["CYOM_VISION_URL"].startswith("https://")
+class Grades(BaseModel):
+    marks: list[Mark]
 
 
 def images(data):
@@ -54,7 +52,9 @@ def assess(questions, pages, context, review=False):
     Return JSON with marks array in order. Each element needs number (1-based), awarded (numeric), status (correct, partial, incorrect, unanswered or uncertain), explanation, chapter and difficulty (easy, medium or hard)."""
     if review:
         prompt += " Audit answer numbering first. Derive an independent marking scheme, check all calculations and units, then grade from the original pages. Exclude any item you cannot confidently assess."
-    prompts = [{k: v for k, v in q.items() if k != "figure"} for q in questions]
+    prompts = [
+        {**{k: v for k, v in q.items() if k != "figure"}, "number": i} for i, q in enumerate(questions, 1)
+    ]
     visuals = []
     for i, q in enumerate(questions, 1):
         if q.get("figure"):
@@ -64,31 +64,26 @@ def assess(questions, pages, context, review=False):
                     {"type": "image_url", "image_url": {"url": q["figure"]}},
                 ]
             )
-    r = httpx.post(
-        os.environ["CYOM_VISION_URL"],
-        headers={"Authorization": "Bearer " + os.environ["CYOM_VISION_KEY"]},
+    schema = Grades.model_json_schema()
+    schema["properties"]["marks"].update(minItems=len(questions), maxItems=len(questions))
+    content = complete(
+        [
+            {"role": "system", "content": prompt},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": json.dumps([context, prompts])},
+                    *visuals,
+                    {"type": "text", "text": "Student answer sheets follow"},
+                    *pages,
+                ],
+            },
+        ],
+        schema,
         timeout=150,
-        json={
-            "model": (os.getenv("CYOM_REVIEW_MODEL") if review else None) or os.environ["CYOM_VISION_MODEL"],
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {"role": "system", "content": prompt},
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": json.dumps([context, prompts])},
-                        *visuals,
-                        {"type": "text", "text": "Student answer sheets follow"},
-                        *pages,
-                    ],
-                },
-            ],
-        },
+        review=review,
     )
-    r.raise_for_status()
-    return TypeAdapter(list[Mark]).validate_python(
-        json.loads(r.json()["choices"][0]["message"]["content"])["marks"]
-    )
+    return Grades.model_validate_json(content).marks
 
 
 def score(questions, first, second):

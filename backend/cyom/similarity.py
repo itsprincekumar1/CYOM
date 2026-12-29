@@ -38,6 +38,8 @@ def safe_for_similarity(q):
 
 
 def vectors(texts):
+    if os.getenv("CYOM_AI_PROVIDER", "openai") != "openai":
+        return None
     url = os.getenv("CYOM_EMBEDDING_URL", "")
     key = os.getenv("CYOM_EMBEDDING_KEY")
     model = os.getenv("CYOM_EMBEDDING_MODEL")

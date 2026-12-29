@@ -47,7 +47,7 @@ const fs = require("node:fs"),
     expect(
       await page.evaluate(() => document.body.scrollWidth),
     ).toBeLessThanOrEqual(390);
-    if (process.env.CYOM_TEST_SCAN) {
+    if (process.env.CYOM_TEST_SCAN || process.env.CYOM_TEST_GRADE) {
       const { PDFDocument } = require("pdf-lib");
       const papers = [];
       for (let i = 1; i <= 2; i++) {
@@ -85,6 +85,7 @@ const fs = require("node:fs"),
       await page.getByRole("checkbox").check();
       await click("Start examination");
       await expect(page.locator("[data-question]")).toHaveCount(3);
+      const questions = await page.locator("[data-question]").allInnerTexts();
       await page.getByText("Rough work and calculator").click();
       await page.locator("textarea").fill("scratch");
       await page.getByLabel("First number").fill("12");
@@ -119,6 +120,52 @@ const fs = require("node:fs"),
       await page.getByRole("checkbox").check();
       await click("Resume");
       await expect(page.getByText("Submit your answer sheet")).toBeVisible();
+      if (process.env.CYOM_TEST_GRADE) {
+        const answers = await PDFDocument.create();
+        const sheet = answers.addPage();
+        questions.forEach((text, i) => {
+          const answer = text.includes("square")
+            ? "Area = 4 x 4 = 16 square units"
+            : text.includes("Solve for y")
+              ? "y = 3 + 1 = 4"
+              : text.includes("x + 1")
+                ? "x = 7 - 1 = 6"
+                : "x = 7 - 2 = 5";
+          sheet.drawText(i + 1 + ". " + answer, {
+            x: 40,
+            y: 730 - 120 * i,
+            size: 24,
+          });
+        });
+        const submitted = page.waitForResponse((r) =>
+          r.url().includes("/api/student/submit/"),
+        );
+        await page.getByLabel("Answer PDF").setInputFiles({
+          name: "answers.pdf",
+          mimeType: "application/pdf",
+          buffer: Buffer.from(await answers.save()),
+        });
+        expect((await submitted).ok()).toBeTruthy();
+        const estimate = page.getByText(/AI estimate ·/).first();
+        await expect(estimate).toBeVisible({ timeout: 900000 });
+        console.log(await estimate.innerText());
+        const history = await page.request.get(
+          "http://localhost:3000/api/student/history",
+        );
+        const [attempt] = await history.json();
+        expect(attempt.state).toBe("graded");
+        expect(attempt.result.items).toHaveLength(3);
+        expect(attempt.result.maximum).toBeGreaterThan(0);
+        const deleted = await page.request.post(
+          "http://localhost:3000/api/account/delete",
+          {
+            headers: { "X-CYOM": "1", Origin: "http://localhost:3000" },
+            data: { password },
+          },
+        );
+        expect(deleted.ok()).toBeTruthy();
+        return;
+      }
       await page.getByText("Scan pages with your camera").click();
       let size = 0;
       await page.route("**/api/student/submit/*", async (route) => {

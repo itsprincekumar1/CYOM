@@ -1,6 +1,8 @@
 # Windows development launcher for an existing local CYOM installation.
 [CmdletBinding()]
-param([switch]$Restart, [switch]$EnableAI, [switch]$Build, [switch]$LocalMail)
+param([switch]$Restart, [switch]$EnableAI, [switch]$Build, [switch]$LocalMail,
+      [ValidateSet('ollama','openai','off')][string]$Provider,
+      [string]$OllamaHome='D:\CYOM-AI')
 $ErrorActionPreference = 'Stop'
 $dir = Join-Path $env:LOCALAPPDATA 'CYOM'
 $backend = Join-Path $PSScriptRoot 'backend'
@@ -33,14 +35,36 @@ function Get-CyomService($name) {
     if (!$proc.CommandLine.Contains($match[$name])) { throw "Unexpected process for $name. Check $dir\$name.pid" }
     return $proc
 }
-if ($Build -or $EnableAI -or $LocalMail) { $Restart = $true }
+if ($EnableAI -and $Provider) { throw 'Use either -Provider or -EnableAI' }
+if ($Build -or $EnableAI -or $LocalMail -or $Provider) { $Restart = $true }
+if ($EnableAI) { $Provider='openai' }
+if (!$Provider) {
+    $Provider = if (Test-Path "$dir\local-ai.enabled") { 'ollama' } else { 'off' }
+}
 $saved = @{}
+foreach ($name in 'CYOM_AI_PROVIDER','OLLAMA_MODELS','OLLAMA_NO_CLOUD','OLLAMA_HOST') {
+    $saved[$name] = [Environment]::GetEnvironmentVariable($name)
+}
 foreach ($name in 'DATABASE_URL','WEB_ORIGIN','CYOM_LOCAL_MAIL','SMTP_HOST','SMTP_USER','SMTP_PASSWORD','SMTP_PORT','MAIL_FROM','CYOM_GOOGLE_CLIENT_ID','CYOM_GOOGLE_CLIENT_SECRET','CYOM_OIDC_SESSION_KEY','CYOM_VISION_KEY','CYOM_EMBEDDING_KEY','CYOM_AI_EXTRACTION','CYOM_VISION_MODEL','CYOM_VISION_URL','CYOM_EMBEDDING_MODEL','CYOM_EMBEDDING_URL') {
     $saved[$name] = [Environment]::GetEnvironmentVariable($name)
     [Environment]::SetEnvironmentVariable($name,$null)
 }
 Push-Location $backend
 try {
+    $env:CYOM_AI_PROVIDER=$Provider
+    if ($Provider -eq 'ollama') {
+        $env:OLLAMA_HOST='127.0.0.1:11434'
+        $env:OLLAMA_MODELS=Join-Path $OllamaHome 'models'
+        $env:OLLAMA_NO_CLOUD='1'
+        $url='http://127.0.0.1:11434/api/tags'
+        try { $null=Invoke-RestMethod $url -TimeoutSec 3 }
+        catch {
+            Start-Process -FilePath "$OllamaHome\ollama.exe" -ArgumentList serve -WindowStyle Hidden -RedirectStandardError "$dir\ollama.err.log"
+            Wait-CyomUrl $url
+        }
+        if ('gemma3:4b' -notin (Invoke-RestMethod $url).models.name) { throw 'Install gemma3:4b before enabling local AI' }
+        $env:CYOM_AI_EXTRACTION='1'
+    }
     & $control -D $data status *> $null
     if ($LASTEXITCODE -ne 0) {
         & $control -D $data -l "$dir\postgres.log" -o "-p 15432 -h 127.0.0.1" -w start
@@ -68,7 +92,7 @@ try {
     $env:DATABASE_URL = "postgresql://cyom:$(Read-CyomSecret pass)@127.0.0.1:15432/cyom"
     & $python -m cyom.migrate
     if ($LASTEXITCODE) { throw 'Database migration failed' }
-    if ($EnableAI) { . "$dir\Use-CyomOpenAI.ps1" }
+    if ($Provider -eq 'openai') { . "$dir\Use-CyomOpenAI.ps1" }
     if (!(Get-CyomService worker)) { Start-CyomService worker $python '-m cyom.processor' $backend }
     if (!(Get-CyomService api)) {
         $env:WEB_ORIGIN='http://localhost:3000'

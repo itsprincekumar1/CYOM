@@ -14,7 +14,21 @@ Roll out behind a separate branch. Validate with permitted representative papers
 
 For the existing Windows installation run `./Start-Cyom.ps1` from the repository in PowerShell. Use `-Build` after frontend changes or `-Restart` after backend changes. This uses the existing PostgreSQL cluster and Windows user credentials in `%LOCALAPPDATA%\CYOM` (data, pass.dpapi, optional google-local.dpapi, gmail.dpapi and smtp-user.txt). It leaves the system PostgreSQL instance alone. The script checks the web server and proxy, API liveness and worker process. The separate staging readiness check also requires Redis.
 
-Use `-LocalMail` for browser fixtures. New processes start without paid AI unless you pass `-EnableAI`, which requires the private Use-CyomOpenAI.ps1 and encrypted key. Use `-Restart` without that switch to return to offline processing. Restart only between attempts. Never commit local credentials.
+Use `-LocalMail` for browser fixtures. Restart only between attempts. Never commit local credentials.
+
+### Windows AI profiles
+
+Install the official Windows Ollama standalone package under `D:\CYOM-AI` or pass `-OllamaHome` with another folder. Start Ollama on loopback with `OLLAMA_MODELS` pointing to the models subfolder and `OLLAMA_NO_CLOUD=1`, then run `ollama.exe pull gemma3:4b`. The launcher checks the installed model before restarting CYOM.
+
+| Command | Effect |
+| --- | --- |
+| `./Start-Cyom.ps1 -Provider ollama` | Start local Gemma 3 for source-line fallback, question reports and two-pass grading. Similarity uses local rules. |
+| `./Start-Cyom.ps1 -Provider off` | Disable model calls and answer submission. |
+| `./Start-Cyom.ps1 -Provider openai` | Explicitly enable paid requests with the private Use-CyomOpenAI.ps1 and encrypted key. The older -EnableAI flag is equivalent. |
+
+The optional empty file `%LOCALAPPDATA%\CYOM\local-ai.enabled` selects Ollama for new processes by default. Otherwise new processes default to off. Use an explicit profile to switch running services. Existing processes retain their settings until restarted. Pending evaluations use the active provider, so check the queue and data permissions before switching to a cloud provider.
+
+For a synthetic Chrome check, start with `-Provider ollama -LocalMail`. In apps/web set `$env:CHROME_CHANNEL='chrome'` and `$env:CYOM_TEST_GRADE='1'`, then run `node tests/student.cjs`. This submits generated PDFs, checks three graded items and deletes the temporary account on success. Restart with `-Provider ollama` to restore configured mail delivery. Local estimates require separate validation against marked handwriting. Large papers may exceed the model context or timeout.
 
 Run migrations and start the API and processor as described in the README. Start both processes with the same database, storage key and environment. CYOM_LOCAL_MAIL=1 writes local development verification messages to ~/.cyom/mail on HTTP only. Never use that option in production.
 
