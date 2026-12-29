@@ -131,6 +131,12 @@ def extract(pages, subject):
         if (
             not line
             or NOISE.match(line)
+            or re.fullmatch(
+                r"(?:[\w&-]+\s+){0,7}(?:worksheet|practice paper|question paper|sample paper)(?:\s*[-:#]?\s*\d+)?",
+                line,
+                re.I,
+            )
+            and not lines
             or local_header(line)
             or re.match(r"^(?:सामान्य निर्देश|पृष्ठ संख्या|अनुक्रमांक|عام ہدایات|رول نمبر|ਆਮ ਹਦਾਇਤਾਂ|ਰੋਲ ਨੰਬਰ)", line)
         ):

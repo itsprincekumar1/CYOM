@@ -1,4 +1,5 @@
 import json
+import os
 
 import httpx
 import pytest
@@ -12,7 +13,7 @@ def test_local_no_cloud(monkeypatch):
         monkeypatch.setenv(f"CYOM_{name}_KEY", "private")
         monkeypatch.setenv(f"CYOM_{name}_URL", "https://example.org")
         monkeypatch.setenv(f"CYOM_{name}_MODEL", "paid")
-    results = iter([{"matches": True, "groups": [[1]]}, {"verdict": "clear"}, {"marks": []}])
+    results = iter([{"matches": True, "labels": ["drop", "start"]}, {"verdict": "clear"}, {"marks": []}])
     calls = []
 
     def post(url, **kwargs):
@@ -49,3 +50,39 @@ def test_local_outage_never_retries_remote(monkeypatch):
     monkeypatch.setattr(httpx, "post", offline)
     with pytest.raises(httpx.ConnectError):
         issues.inspect({"text": "Question"})
+
+
+def test_fallback_excludes_worksheet_title_and_answer_key(monkeypatch):
+    from cyom import selection
+    from cyom.clean import extract
+
+    prompt = "Determine the value of x if x + 2 = 5."
+
+    def select(subject, lines):
+        assert lines == [prompt]
+        return selection.Selection(matches=True, groups=[[0]])
+
+    monkeypatch.setenv("CYOM_AI_PROVIDER", "ollama")
+    monkeypatch.setenv("CYOM_AI_EXTRACTION", "1")
+    monkeypatch.setattr(selection, "select", select)
+    rows = extract([{"text": f"School practice worksheet\n{prompt}\nAnswer key\nx = 3"}], "Mathematics")
+    assert [r["text"] for r in rows] == [prompt]
+
+
+@pytest.mark.skipif(os.getenv("CYOM_TEST_OLLAMA") != "1", reason="requires local Gemma 3")
+def test_live_local_questions(monkeypatch):
+    from cyom.clean import extract
+
+    monkeypatch.setenv("CYOM_AI_PROVIDER", "ollama")
+    monkeypatch.setenv("CYOM_AI_EXTRACTION", "1")
+    prompt = "Determine the value of x if x + 2 = 5."
+    rows = extract([{"text": f"School practice worksheet\n{prompt}\nAnswer key\nx = 3"}], "Mathematics")
+    assert [row["text"] for row in rows] == [prompt]
+    assert selection.select(
+        "Mathematics", ["Determine x if x + 1 = 4.", "Determine y if y - 5 = 3."]
+    ).groups == [[0], [1]]
+    assert issues.inspect({"text": prompt}) == "clear"
+    assert (
+        issues.inspect({"text": "Find the area of the shaded triangle in the missing diagram."})
+        == "incomplete"
+    )
