@@ -64,6 +64,7 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [ ] 14. Real-device camera validation and mobile handover
 - [x] 15. Validate synthetic grades and delete encrypted sheet on success
 - [x] 15. Check a sparse Class X Mathematics Standard submission against the official scheme after shuffling, upload and local two-pass grading
+- [x] 15. Check a sparse Class X Science submission against the official scheme after shuffling, upload and local two-pass grading
 - [x] 15. Route source-line selection, question reports and grading through a shared provider and test local isolation from paid endpoints
 - [x] 15. Validate local Gemma 3 extraction, question review and two-pass scoring with generated papers (Chrome, two source PDFs, three questions, typeset answer PDF, 6/6)
 - [ ] 15. Repeat accuracy checks on the paid provider after local acceptance and billing approval
