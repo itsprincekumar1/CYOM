@@ -39,8 +39,15 @@ export default function Recovery({ verify = false }: { verify?: boolean }) {
       <div role="status">{message}</div>
       <form onSubmit={(e) => submit(e, verify ? "verify" : "reset")}>
         <label>
-          Email code
-          <input required name="code" autoComplete="one-time-code" />
+          {verify ? "Email code (6 digits)" : "Email code"}
+          <input
+            required
+            name="code"
+            autoComplete="one-time-code"
+            inputMode={verify ? "numeric" : undefined}
+            pattern={verify ? "[0-9]{6}" : undefined}
+            maxLength={verify ? 6 : undefined}
+          />
         </label>
         {!verify && (
           <label>

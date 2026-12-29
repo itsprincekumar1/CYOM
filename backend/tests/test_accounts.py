@@ -433,8 +433,12 @@ def test_recovery(database, monkeypatch):
     a = client()
     creds = dict(email="verify@example.org", password="a long test password")
     a.post("/auth/register", json=creds).raise_for_status()
+    monkeypatch.setattr(mail.secrets, "randbelow", lambda n: 42)
     a.post("/auth/verification").raise_for_status()
+    assert sent["verify"] == "000042"
+    assert a.post("/auth/verify", json={"code": "000043"}).status_code == 400
     a.post("/auth/verify", json={"code": sent["verify"]}).raise_for_status()
+    assert a.post("/auth/verify", json={"code": sent["verify"]}).status_code == 400
     assert a.get("/auth/me").json()["verified"]
     a.post("/auth/forgot", json={"email": creds["email"]}).raise_for_status()
     payload = dict(code=sent["reset"], password="a new strong secret password")

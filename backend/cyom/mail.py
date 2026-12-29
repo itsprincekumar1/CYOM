@@ -49,6 +49,10 @@ class Code(BaseModel):
     code: str = Field(min_length=24, max_length=100)
 
 
+class VerificationCode(BaseModel):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
 class Reset(Code):
     password: str = Field(min_length=15, max_length=128)
 
@@ -59,11 +63,16 @@ def send(db, email, purpose):
     if not os.getenv("SMTP_HOST") and (secure or os.getenv("CYOM_LOCAL_MAIL") != "1"):
         raise HTTPException(503, "Email delivery is not configured.")
     if user:
-        code = secrets.token_urlsafe(24)
+        if purpose == "verify":
+            code = f"{secrets.randbelow(1_000_000):06d}"
+            fingerprint = digest(f"verify:{user['id']}:{code}")
+        else:
+            code = secrets.token_urlsafe(24)
+            fingerprint = digest(code)
         db.execute(
             """INSERT INTO email_actions VALUES (%s,%s,%s,now()+interval '20 minutes')
         ON CONFLICT(student_id,purpose) DO UPDATE SET digest=excluded.digest,expires_at=excluded.expires_at""",
-            (user["id"], purpose, digest(code)),
+            (user["id"], purpose, fingerprint),
         )
         deliver(email, purpose, code)
     return {"requested": True}
@@ -86,8 +95,9 @@ def verification(user=Depends(current), db=Depends(connection)):
 
 
 @router.post("/verify")
-def verify(data: Code, user=Depends(current), db=Depends(connection)):
-    if consume(db, data.code, "verify") != user["id"]:
+def verify(data: VerificationCode, user=Depends(current), db=Depends(connection)):
+    throttle(db, f"verify-attempt:{user['id']}")
+    if consume(db, f"verify:{user['id']}:{data.code}", "verify") != user["id"]:
         raise HTTPException(400, "Invalid code.")
     db.execute("UPDATE students SET verified=true WHERE id=%s", (user["id"],))
     return {"verified": True}

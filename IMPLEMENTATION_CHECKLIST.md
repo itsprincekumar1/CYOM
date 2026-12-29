@@ -8,7 +8,8 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 4. Verified email, guardian approval and single session
 - [x] 4. Optional hosted sign-in with verified Google email or phone claims (mock provider)
 - [x] 4. Wire provider settings into staging and check required configuration without logging credentials
-- [ ] 4. Live Google and SMS OTP verification with provider credentials
+- [x] 4. Local Google OAuth callback, Gmail delivery and six-digit single-use student verification
+- [ ] 4. Live mobile sign-in with an issuer enforcing SMS OTP
 - [x] 5. Academic onboarding, subject choices and goals
 - [x] 5. Academic profile editing and confirmed attempt reset while preserving saved papers
 - [x] 5. Board-sensitive choices, custom subjects and optional preparation preferences
