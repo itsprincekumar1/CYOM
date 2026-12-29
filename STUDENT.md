@@ -12,6 +12,10 @@ Roll out behind a separate branch. Validate with permitted representative papers
 
 ## Development configuration
 
+For the existing Windows installation run `./Start-Cyom.ps1` from the repository in PowerShell. Use `-Build` after frontend changes or `-Restart` after backend changes. This uses the existing PostgreSQL cluster and Windows user credentials in `%LOCALAPPDATA%\CYOM` (data, pass.dpapi, optional google-local.dpapi, gmail.dpapi and smtp-user.txt). It leaves the system PostgreSQL instance alone. The script checks the web server and proxy, API liveness and worker process. The separate staging readiness check also requires Redis.
+
+Use `-LocalMail` for browser fixtures. New processes start without paid AI unless you pass `-EnableAI`, which requires the private Use-CyomOpenAI.ps1 and encrypted key. Use `-Restart` without that switch to return to offline processing. Restart only between attempts. Never commit local credentials.
+
 Run migrations and start the API and processor as described in the README. Start both processes with the same database, storage key and environment. CYOM_LOCAL_MAIL=1 writes local development verification messages to ~/.cyom/mail on HTTP only. Never use that option in production.
 
 The reviewed library reads backend/cyom/catalog.json. Leave it empty until approved papers are available. Each entry requires an id, title, board, grade, subject, minutes, type, difficulty, syllabus, approved boolean and questions list. Include section, text, positive marks, options and subparts on each question. Options and subparts use label and text. Do not include solutions or student material.

@@ -64,6 +64,7 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 19. Localize exam rules in five languages and scan all eight main dashboard views with axe at mobile width
 - [ ] 19. Complete translation, native-speaker review and all-screen accessibility verification
 - [x] 20. Local PostgreSQL, frontend build and 390px onboarding journey
+- [x] 20. Start the existing Windows installation with one command and check database migration, API, frontend proxy and worker process
 - [x] 20. Two synthetic PDFs through the mobile exam and submission window
 - [x] 20. Run GitHub CI for container builds, Compose configuration, database integration, document rendering and browser checks
 - [ ] 20. Verify end-to-end provider integration and deployment readiness in staging
