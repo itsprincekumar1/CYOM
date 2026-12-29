@@ -1,0 +1,40 @@
+[
+  {
+    "id": "cbse-10-maths-algebra-01",
+    "title": "Algebra in everyday decisions",
+    "board": "CBSE", "grade": 10, "subject": "Mathematics",
+    "type": "Unit test", "difficulty": "Mixed", "minutes": 25,
+    "syllabus": "Polynomials, pairs of linear equations, quadratic equations and arithmetic progressions",
+    "approved": false,
+    "questions": [
+      {"section":"Section A","marks":1,"text":"Which number is a zero of p(x) = x² − 7x + 10?",
+       "options":[{"label":"A","text":"−5"},{"label":"B","text":"0"},{"label":"C","text":"2"},{"label":"D","text":"7"}]},
+      {"section":"Section A","marks":1,"text":"A lamp flashes at 4, 11, 18 and 25 seconds. If this pattern continues, when does the eighth flash occur?",
+       "options":[{"label":"A","text":"46 s"},{"label":"B","text":"49 s"},{"label":"C","text":"53 s"},{"label":"D","text":"60 s"}]},
+      {"section":"Section B","marks":2,"text":"For what value of k does x² − 12x + k = 0 have two equal real roots? Show your reasoning."},
+      {"section":"Section B","marks":2,"text":"Two notebooks and one pen cost ₹94. One notebook and two pens cost ₹68. Form and solve two equations to find the price of each item."},
+      {"section":"Section C","marks":4,"text":"A reading club sets aside ₹150 in week one. Each week it adds ₹25 more than it added in the preceding week.",
+       "subparts":[{"label":"a","text":"Write the common difference. [1 mark]"},{"label":"b","text":"How much is deposited in week ten? [1 mark]"},{"label":"c","text":"Does the club have enough to buy a ₹2,700 shelf after ten deposits? Justify your answer. [2 marks]"}]}
+    ]
+  },
+  {
+    "id":"cbse-10-science-mixed-01",
+    "title":"From leaf pores to electric circuits",
+    "board":"CBSE", "grade":10, "subject":"Science",
+    "type":"Revision test", "difficulty":"Mixed", "minutes":30,
+    "syllabus":"Life processes, acids and bases, chemical reactions and electricity",
+    "approved":false,
+    "questions":[
+      {"section":"Section A · Biology","marks":1,"text":"Which cells control the opening and closing of stomata?",
+       "options":[{"label":"A","text":"Root hair cells"},{"label":"B","text":"Guard cells"},{"label":"C","text":"Red blood cells"},{"label":"D","text":"Nerve cells"}]},
+      {"section":"Section A · Biology","marks":3,"text":"A plant closes many of its stomata on a hot afternoon. Explain how this affects water loss, carbon dioxide uptake and the rate of photosynthesis."},
+      {"section":"Section B · Chemistry","marks":1,"text":"Which aqueous solution has the greatest concentration of hydrogen ions?",
+       "options":[{"label":"A","text":"pH 3"},{"label":"B","text":"pH 5"},{"label":"C","text":"pH 7"},{"label":"D","text":"pH 9"}]},
+      {"section":"Section B · Chemistry","marks":3,"text":"A strip of iron is placed in blue copper sulphate solution. Predict two visible changes and write the balanced chemical equation."},
+      {"section":"Section C · Physics","marks":1,"text":"A 6 Ω resistor carries a steady current of 0.5 A. What is the potential difference across it?",
+       "options":[{"label":"A","text":"0.5 V"},{"label":"B","text":"3 V"},{"label":"C","text":"6 V"},{"label":"D","text":"12 V"}]},
+      {"section":"Section C · Physics","marks":3,"text":"A 6 Ω lamp and a 12 Ω lamp are connected in parallel to an ideal 6 V supply. Treat their resistances as constant.",
+       "subparts":[{"label":"a","text":"Calculate the current through each lamp. [2 marks]"},{"label":"b","text":"Which lamp draws more power? Justify your answer. [1 mark]"}]}
+    ]
+  }
+]

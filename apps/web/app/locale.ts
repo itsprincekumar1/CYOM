@@ -176,6 +176,36 @@ const copies: Record<string, string[]> = {
     "पत्रम् आरोपयतु",
   ],
 };
+const study: Record<string, Record<string, string>> = {
+  Hindi: {
+    "Today's practice": "आज का अभ्यास",
+    attempts: "प्रयास",
+    "Average score": "औसत अंक",
+    "awaiting results": "परिणाम लंबित",
+    "Frequently asked questions": "बार-बार पूछे गए प्रश्न",
+  },
+  Urdu: {
+    "Today's practice": "آج کی مشق",
+    attempts: "کوششیں",
+    "Average score": "اوسط نمبر",
+    "awaiting results": "نتائج کا انتظار",
+    "Frequently asked questions": "بار بار پوچھے گئے سوالات",
+  },
+  Punjabi: {
+    "Today's practice": "ਅੱਜ ਦਾ ਅਭਿਆਸ",
+    attempts: "ਕੋਸ਼ਿਸ਼ਾਂ",
+    "Average score": "ਔਸਤ ਅੰਕ",
+    "awaiting results": "ਨਤੀਜੇ ਬਾਕੀ",
+    "Frequently asked questions": "ਵਾਰ-ਵਾਰ ਪੁੱਛੇ ਸਵਾਲ",
+  },
+  Sanskrit: {
+    "Today's practice": "अद्यतनाभ्यासः",
+    attempts: "प्रयत्नाः",
+    "Average score": "माध्यमाङ्काः",
+    "awaiting results": "परिणामप्रतीक्षा",
+    "Frequently asked questions": "बहुधा पृष्टाः प्रश्नाः",
+  },
+};
 export function locale(language: string) {
   const code: Record<string, string> = {
     English: "en",
@@ -187,7 +217,10 @@ export function locale(language: string) {
   return {
     lang: code[language] || "en",
     dir: language === "Urdu" ? "rtl" : "ltr",
-    t: (label: string) => copies[language]?.[actions.indexOf(label)] ?? label,
+    t: (label: string) =>
+      study[language]?.[label] ??
+      copies[language]?.[actions.indexOf(label)] ??
+      label,
   };
 }
 

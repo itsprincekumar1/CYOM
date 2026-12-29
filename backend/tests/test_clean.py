@@ -5,6 +5,39 @@ from cyom.clean import extract
 from cyom.papers import merge
 
 
+def test_inline_choices_and_instructions():
+    pages = [
+        {
+            "text": """Mathematics
+1. This question paper contains 12 questions.
+2. Find x if x+1=4. OR Solve for y if y+1=5. Answer: 4
+Here is the calculation.
+3. Is the statement true or false?
+End of question paper"""
+        }
+    ]
+    assert [q["text"] for q in extract(pages, "Mathematics")] == [
+        "Find x if x+1=4.",
+        "Solve for y if y+1=5.",
+        "Is the statement true or false?",
+    ]
+
+
+def test_offline_matching_preserves_distinct_prompts(monkeypatch):
+    import httpx
+
+    from cyom import similarity
+
+    def unavailable(*args, **kwargs):
+        raise httpx.ConnectError("offline")
+
+    for name in ("URL", "KEY", "MODEL"):
+        monkeypatch.setenv("CYOM_EMBEDDING_" + name, "https://example.invalid")
+    monkeypatch.setattr(similarity.httpx, "post", unavailable)
+    rows = extract([{"text": "Biology\n1. Define photosynthesis.\n2. Explain osmosis."}], "Biology")
+    assert len(merge([], [[dict(q, document_id=1)] for q in rows])) == 2
+
+
 def test_filter():
     pages = [
         {
@@ -148,6 +181,29 @@ def test_board_template(monkeypatch):
     assert paper == [dict(q, section="Section B")] and minutes == 50
     with pytest.raises(HTTPException):
         assemble([dict(q, marks=2)], profile)
+
+
+def test_cbse_maths_slots():
+    from cyom.papers import cbse_maths
+
+    pool = []
+    for count, marks in [(20, 1), (5, 2), (6, 3), (4, 5), (3, 4)]:
+        for i in range(count):
+            pool.append(
+                dict(
+                    text=("Assertion " if i >= 18 else "Prompt ") + str(i),
+                    options=[dict(label=x, text=x) for x in "ABCD"] if marks == 1 else [],
+                    subparts=[dict(label=x, text=x) for x in "abc"] if marks == 4 else [],
+                    marks=marks,
+                    section="",
+                    frequency=1,
+                )
+            )
+    questions, minutes = cbse_maths(pool)
+    assert minutes == 180 and len(questions) == 38 and sum(q["marks"] for q in questions) == 80
+    assert questions[18]["text"].startswith("Assertion")
+    assert questions[-1]["section"] == "Section E"
+    assert cbse_maths(pool[:-1]) is None
 
 
 def test_source_bound_fallback(monkeypatch):

@@ -6,7 +6,6 @@ import re
 from hashlib import sha256
 
 import httpx
-from fastapi import HTTPException
 
 
 def signature(q):
@@ -66,9 +65,8 @@ def vectors(texts):
                 result.append([n / norm for n in v])
         return result
     except (httpx.HTTPError, KeyError, TypeError, ValueError, OverflowError):
-        raise HTTPException(
-            503, "Question matching unavailable. Your uploads are retained for retry."
-        ) from None
+        # Keep distinct questions when the optional semantic service is down.
+        return None
 
 
 def consolidate(pool, groups):

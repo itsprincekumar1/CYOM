@@ -37,6 +37,50 @@ ALIASES = {
     "Urdu": ["اردو"],
 }
 HEADING = {alias: name for name, aliases in ALIASES.items() for alias in aliases}
+SPAN = re.compile(
+    r"(?:questions?|q(?:uestions?)?\.?\s*(?:nos?\.?)?|प्रश्न(?:ों)?|سوالات|ਪ੍ਰਸ਼ਨ)\s*"
+    r"(\d{1,3})\s*(?:[–—-]|to|से|تا|ਤੋਂ)\s*(\d{1,3})",
+    re.I,
+)
+INLINE_ANSWER = re.compile(
+    r"\s+(?:correct answer|solution|explanation|ans(?:wer)?\.?|हल|उत्तर|جواب|ਹੱਲ)\s*[:：]\s*", re.I
+)
+INSTRUCTION = re.compile(
+    r"^(?:attempt all questions|all questions are compulsory|each question carries|this (?:question )?paper (?:contains|consists)|do not write|write your (?:name|roll)|use of calculators|general instructions|maximum marks|time allowed|instructions to candidates)\b",
+    re.I,
+)
+
+
+def question_lines(text):
+    for raw in text.splitlines():
+        line = raw.strip()
+        if local_header(line) or re.fullmatch(
+            r"(?:subject\s*[:–-]\s*)?(?:maths|mathematics|science|social science|physics|biology|chemistry|english|hindi|urdu|punjabi|sanskrit|history|geography|computer science)",
+            line,
+            re.I,
+        ):
+            continue
+        if re.match(
+            r"^(?:printed pages|paper code|set code|download (?:our|more)|follow us|subscribe to|turn over|end of (?:question )?paper)\b",
+            line,
+            re.I,
+        ):
+            continue
+        numbered = START.match(line)
+        if INSTRUCTION.match(numbered[4] if numbered else line):
+            continue
+        # A standalone divider or punctuation followed by OR can introduce a
+        # second question. Preserve conjunctions inside ordinary sentences.
+        parts = re.split(r"(?<=[?.।؟\]])\s+(?:OR|अथवा|یا|ਜਾਂ)\s+(?=\S)", line)
+        for index, part in enumerate(parts):
+            if index:
+                yield "OR"
+            answer = INLINE_ANSWER.search(part)
+            if answer:
+                yield part[: answer.start()]
+                yield "Solution:"
+            else:
+                yield part
 
 
 def local_header(line):
@@ -82,7 +126,7 @@ def extract(pages, subject):
     lines = []
     skipping = False
     group_end = 0
-    for raw in text.splitlines():
+    for raw in question_lines(text):
         line = raw.strip()
         if (
             not line
@@ -110,8 +154,8 @@ def extract(pages, subject):
             skipping = False
         if skipping:
             continue
-        if re.match(r"(?i)^(?:read|study|case study|passage).*", line):
-            span = re.search(r"(?i)questions?\s+(\d{1,3})\s*(?:[–—-]|to)\s*(\d{1,3})", line)
+        if re.match(r"^(?:read|study|case[ -]study|passage|निम्न|दिए|अनुच्छेद|درج|ਹੇਠ)", line, re.I):
+            span = SPAN.search(line)
             if span and int(span[2]) >= int(span[1]):
                 group_end = int(span[2])
                 lines.append("9998. " + line)
@@ -129,7 +173,7 @@ def extract(pages, subject):
             else:
                 lines.append(line)
                 continue
-        if line == "OR":
+        if line.upper() in ("OR", "(OR)"):
             lines.append("9999.")
             continue
         if re.match(
@@ -153,7 +197,7 @@ def extract(pages, subject):
     grouped = []
     for q in result:
         if grouped and grouped[-1]["number"] == "9998" and q["number"].isdigit():
-            span = re.search(r"(?i)questions?\s+(\d{1,3})\s*(?:[–—-]|to)\s*(\d{1,3})", grouped[-1]["text"])
+            span = SPAN.search(grouped[-1]["text"])
             if span and int(span[1]) <= int(q["number"]) <= int(span[2]):
                 parts = [q["text"]] + [f"({x['label']}) {x['text']}" for x in q["options"] + q["subparts"]]
                 grouped[-1]["subparts"].append({"label": q["number"], "text": " ".join(parts)})

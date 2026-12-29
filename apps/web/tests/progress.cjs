@@ -93,6 +93,12 @@ const { AxeBuilder } = require("@axe-core/playwright");
       page.getByRole("button", { name, exact: true }).first();
     await page.goto("http://localhost:3000");
     await expect(page.getByText(/Reminder · Term/)).toBeVisible();
+    await expect(
+      page.getByText(/10 attempts · Average score 38%/),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Today's practice" }),
+    ).toBeVisible();
     await expect(page.getByText(/1 day left/)).toBeVisible();
     await button("Result available · Algebra 0").click();
     await expect(page.getByText(/AI estimate · 3\/8/).first()).toBeVisible();

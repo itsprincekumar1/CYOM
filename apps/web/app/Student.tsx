@@ -370,10 +370,39 @@ export default function Student() {
     [busy, wait] = useState(false),
     [paper, start] = useState("");
   const [notice, notify] = useState("");
+  const [stats, setStats] = useState({
+    attempts: 0,
+    pending: 0,
+    average: "—",
+    subjects: [] as string[],
+  });
   async function refresh() {
     update(await api("/student/collections"));
     const rows = await api("/student/history");
     const latest = rows.find((r: { state: string }) => r.state === "graded");
+    let pending = 0,
+      total = 0,
+      graded = 0,
+      attempts = 0;
+    const subjects = new Set<string>();
+    for (const row of rows) {
+      if (row.state === "submitted") pending++;
+      if (
+        ["submitted", "graded", "incomplete", "terminated"].includes(row.state)
+      )
+        attempts++;
+      if (row.state === "graded" && row.result?.maximum > 0) {
+        total += (100 * row.result.total) / row.result.maximum;
+        graded++;
+        subjects.add(row.subject);
+      }
+    }
+    setStats({
+      attempts,
+      pending,
+      average: graded ? Math.round(total / graded) + "%" : "—",
+      subjects: [...subjects],
+    });
     notify(latest ? "Result available · " + latest.name : "");
   }
   useEffect(() => {
@@ -412,6 +441,9 @@ export default function Student() {
   if (!p) return <Setup done={save} />;
   const { lang, dir, t } = locale(p.language);
   const day = Math.floor((today + 19800000) / 86400000);
+  const untried = p.subjects.filter((s) => !stats.subjects.includes(s));
+  const choices = untried.length ? untried : p.subjects;
+  const suggested = choices[day % choices.length];
   const days = p.target ? Date.parse(p.target) / 86400000 - day : 0;
   if (paper)
     return (
@@ -454,6 +486,18 @@ export default function Student() {
               {notice}
             </button>
           )}
+          <section>
+            <h2>{t("Today's practice")}</h2>
+            {suggested && (
+              <p>
+                {suggested} · {p.minutes} {t("minutes a day")}
+              </p>
+            )}
+            <p>
+              {stats.attempts} {t("attempts")} · {t("Average score")}{" "}
+              {stats.average} · {stats.pending} {t("awaiting results")}
+            </p>
+          </section>
           {p.target && days >= 0 && days <= (p.reminder ?? 1) && (
             <p role="status">
               {t("Reminder")} · {p.goal || "Exam"} on {p.target}
@@ -750,6 +794,27 @@ export default function Student() {
                   >
                     {t("Generate mock")}
                   </button>
+                  {c.question_count > 0 && !c.files.length && (
+                    <button
+                      className="ghost"
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          await api(
+                            "/student/collections/" +
+                              c.id +
+                              "/generate?frequent=true",
+                            {},
+                          );
+                          show(
+                            "Mock saved using questions found in two or more papers.",
+                          );
+                        })
+                      }
+                    >
+                      {t("Frequently asked questions")}
+                    </button>
+                  )}
                   {c.question_count > 0 && (
                     <Review cid={c.id} refresh={refresh} />
                   )}

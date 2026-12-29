@@ -123,7 +123,10 @@ const fs = require("node:fs"),
       let size = 0;
       await page.route("**/api/student/submit/*", async (route) => {
         const data = route.request().postDataBuffer();
-        size = (await PDFDocument.load(data)).getPageCount();
+        const answers = await PDFDocument.load(data);
+        size = answers.getPageCount();
+        const first = answers.getPage(0);
+        expect(first.getWidth()).toBeGreaterThan(first.getHeight());
         await route.fulfill({
           status: 503,
           json: { detail: "Scanner test complete" },
@@ -136,6 +139,9 @@ const fs = require("node:fs"),
           mimeType: "image/png",
           buffer: photo,
         });
+      await click("Rotate page 2");
+      await click("Move page 2 up");
+      await expect(page.getByText("Page 1 · p1.png")).toBeVisible();
       await click("Submit 2 pages as one PDF");
       await expect(page.getByText(/Scanner test complete/)).toBeVisible();
       expect(size).toBe(2);

@@ -620,6 +620,10 @@ def test_student_paper(database, monkeypatch):
     pid = b.post(base + "/generate").json()["id"]
     assert b.get(path).json()[0]["question_count"] == 1
     assert not b.get(path).json()[0]["files"]
+    assert b.post(base + "/generate?frequent=true").status_code == 422
+    assert b.post(base + "/upload", headers={"X-Filename": "second.pdf"}, content=b"%PDF-example").is_success
+    assert processor.run_once()
+    assert b.post(base + "/generate?frequent=true").json()["unique"] == 1
     assert b.post(base + "/generate").is_success
     start = "/student/papers/" + pid + "/start"
     sitting = b.post(start).json()
@@ -670,6 +674,23 @@ def test_student_paper(database, monkeypatch):
     f = BytesIO()
     writer.write(f)
     assert b.post("/student/submit/" + sid, content=f.getvalue()).is_success
+    import httpx
+
+    with monkeypatch.context() as outage:
+
+        def offline(*args):
+            raise httpx.ConnectError("Offline")
+
+        outage.setattr(evaluate, "assess", offline)
+        for _ in range(3):
+            assert evaluate.run_once()
+            assert not evaluate.run_once()
+            with psycopg.connect(accounts.DATABASE_URL) as db:
+                assert db.execute(
+                    "SELECT state,sheet IS NOT NULL,grading_issue FROM sittings WHERE id=%s", (sid,)
+                ).fetchone() == ("submitted", True, "provider")
+                db.execute("DELETE FROM grading_outage")
+                db.execute("UPDATE sittings SET retry_at=now() WHERE id=%s", (sid,))
     assert evaluate.run_once()
     assert b.get("/student/history").json()[0]["result"]["total"] == 2
     with psycopg.connect(accounts.DATABASE_URL) as db:
@@ -809,3 +830,46 @@ def test_federation(database, monkeypatch):
     assert c.get("/auth/provider/phone/callback", follow_redirects=False).status_code == 303
     assert c.get("/auth/me").json()["verified"]
     assert c.post("/account/delete", json={"password": ""}).is_success
+
+
+def test_google_link(database, monkeypatch):
+    from fastapi.responses import RedirectResponse
+
+    from cyom import federation
+
+    issuer = "https://accounts.google.com"
+    claims = dict(iss=issuer, sub="example", email_verified=True, email="another@example.org")
+
+    class Provider:
+        async def authorize_redirect(self, request, redirect_uri, state, prompt):
+            return RedirectResponse(issuer + "/?state=" + state)
+
+        async def authorize_access_token(self, request):
+            return {"id_token": "fixture", "userinfo": claims}
+
+    monkeypatch.setitem(federation.clients, "google", (issuer, Provider()))
+    a = client()
+    password = "an example for tests only"
+    a.post("/auth/register", json=dict(email="my@example.org", password=password)).raise_for_status()
+    with psycopg.connect(accounts.DATABASE_URL) as db:
+        db.execute("UPDATE students SET verified=true")
+    link = "/auth/provider/google/link"
+    callback = "/auth/provider/google/callback"
+    assert a.post(link, json=dict(password="bad")).status_code == 403
+
+    def start():
+        return callback + "?" + a.post(link, json=dict(password=password)).json()["url"].split("?")[1]
+
+    mismatch = start()
+    assert "link-failed" in a.get(mismatch, follow_redirects=False).headers["location"]
+    claims["email"] = "my@example.org"
+    assert "link-failed" in a.get(mismatch, follow_redirects=False).headers["location"]
+    assert "existing" in client().get(callback, follow_redirects=False).headers["location"]
+    current = start()
+    assert "failed" in client().get(current, follow_redirects=False).headers["location"]
+    assert "linked" in a.get(current, follow_redirects=False).headers["location"]
+    assert a.get("/auth/provider/google/status").json()["linked"]
+    b = client()
+    b.get(callback, follow_redirects=False)
+    assert b.get("/auth/me").json()["email"] == "my@example.org"
+    assert a.get("/auth/me").status_code == 401

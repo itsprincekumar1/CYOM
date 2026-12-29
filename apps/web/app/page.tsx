@@ -19,9 +19,13 @@ export default function Home() {
       queueMicrotask(() => {
         set("login");
         fail(
-          message === "existing"
-            ? "An account already uses this email. Sign in with your password."
-            : "Sign-in failed. Please retry.",
+          message === "linked"
+            ? "Google connected. You can now sign in either way."
+            : message === "link-failed"
+              ? "Google was not connected. Retry from Settings with your matching Google email."
+              : message === "existing"
+                ? "Sign in with your password, then open Settings to connect Google."
+                : "Sign-in failed. Please retry.",
         );
         history.replaceState(null, "", "/");
       });

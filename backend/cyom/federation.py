@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import accounts
+from . import accounts, privacy
 
 router = APIRouter(prefix="/auth/provider")
 clients = {}
@@ -56,6 +56,34 @@ def provider(name):
     return clients[name]
 
 
+@router.get("/google/status", dependencies=[Depends(accounts.guard)])
+def google_status(user=Depends(accounts.current), db=Depends(accounts.connection)):
+    identity = db.execute(
+        "SELECT issuer FROM student_identities WHERE student_id=%s", (user["id"],)
+    ).fetchone()
+    return {
+        "linked": bool(identity and identity["issuer"] == "https://accounts.google.com"),
+        "can_link": "google" in clients and not identity and user["verified"],
+    }
+
+
+@router.post("/google/link", dependencies=[Depends(accounts.guard)])
+async def link_google(request: Request, user=Depends(privacy.authenticate), db=Depends(accounts.connection)):
+    if not google_status(user, db)["can_link"]:
+        raise HTTPException(409, "Verify your account or check your existing sign-in method.")
+    _, client = provider("google")
+    state = "link-" + secrets.token_urlsafe(32)
+    redirect = await client.authorize_redirect(
+        request, accounts.origin + "/api/auth/provider/google/callback", state=state, prompt="select_account"
+    )
+    db.execute(
+        """INSERT INTO google_links VALUES(%s,%s,now()+interval '5 minutes')
+        ON CONFLICT(session_digest) DO UPDATE SET state_digest=excluded.state_digest,expires_at=excluded.expires_at""",
+        (accounts.digest(request.cookies[accounts.cookie]), accounts.digest(state)),
+    )
+    return {"url": redirect.headers["location"]}
+
+
 @router.get("/{name}")
 async def begin(name: str, request: Request):
     _, client = provider(name)
@@ -75,6 +103,23 @@ def complete(name, issuer, claims, request, db):
     ):
         raise HTTPException(403, "A verified identity is required.")
     db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (issuer + ":" + subject,))
+    state = request.query_params.get("state", "")
+    if name == "google" and state.startswith("link-"):
+        user = accounts.current(request, db)
+        challenge = db.execute(
+            """DELETE FROM google_links WHERE session_digest=%s
+            AND state_digest=%s AND expires_at>now() RETURNING 1""",
+            (accounts.digest(request.cookies[accounts.cookie]), accounts.digest(state)),
+        ).fetchone()
+        if not challenge or not user["verified"] or user["email"] != claims["email"].lower():
+            return RedirectResponse(accounts.origin + "/?login=link-failed", 303)
+        linked = db.execute(
+            """INSERT INTO student_identities(issuer,subject,student_id)
+            VALUES (%s,%s,%s) ON CONFLICT DO NOTHING RETURNING student_id""",
+            (issuer, subject, user["id"]),
+        ).fetchone()
+        outcome = "linked" if linked else "link-failed"
+        return RedirectResponse(accounts.origin + "/?login=" + outcome, 303)
     user = db.execute(
         """SELECT s.id,s.email,s.verified FROM students s JOIN student_identities i ON s.id=i.student_id WHERE i.issuer=%s AND i.subject=%s""",
         (issuer, subject),

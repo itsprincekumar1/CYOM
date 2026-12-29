@@ -1,6 +1,7 @@
 import json
 import math
 import random
+import re
 from collections import defaultdict
 
 from fastapi import HTTPException
@@ -50,6 +51,40 @@ def sample(pool):
     return paper
 
 
+def cbse_maths(pool):
+    """2026–27 Class X Mathematics 041/241. Only use the pattern if all slots fit."""
+    groups = defaultdict(list)
+    for q in pool:
+        section = re.fullmatch(r"section\s*[-–—:]?\s*([a-e])", q["section"], re.I)
+        if q["section"] and not section:
+            continue
+        marks = q["marks"]
+        if marks == 1 and len(q["options"]) == 4:
+            kind = "assertion" if re.search(r"\bassertion\b", q["text"], re.I) else "mcq"
+        elif not q["options"] and marks in (2, 3, 5):
+            kind = "written"
+        elif marks == 4 and len(q["subparts"]) >= 3:
+            kind = "case"
+        else:
+            continue
+        groups[marks, kind, section[1].upper() if section else ""].append(q)
+    result = []
+    for letter, marks, kind, count in (
+        ("A", 1, "mcq", 18),
+        ("A", 1, "assertion", 2),
+        ("B", 2, "written", 5),
+        ("C", 3, "written", 6),
+        ("D", 5, "written", 4),
+        ("E", 4, "case", 3),
+    ):
+        candidates = groups[marks, kind, letter] + groups[marks, kind, ""]
+        if len(candidates) < count:
+            return None
+        candidates.sort(key=lambda q: rng.random() ** (1 / q["frequency"]), reverse=True)
+        result.extend(dict(q, section="Section " + letter) for q in order_paper(candidates[:count]))
+    return result, 180
+
+
 def assemble(pool, c):
     from .catalog import approved
 
@@ -60,6 +95,10 @@ def assemble(pool, c):
         and (r["board"], r["grade"], r["subject"]) == (c.get("board"), c.get("grade"), c["subject"])
     ]
     if not matches:
+        if c.get("board") == "CBSE" and c.get("grade") == 10 and c["subject"] == "Mathematics":
+            paper = cbse_maths(pool)
+            if paper:
+                return paper
         questions = sample(pool)
         return questions, min(180, math.ceil(sum(q["marks"] for q in questions) * 2.25))
     template = matches[0]
@@ -84,7 +123,7 @@ def assemble(pool, c):
     return result, math.ceil(template["minutes"] * share)
 
 
-def generate(db, c):
+def generate(db, c, *, frequent=False):
     pid = c["project_id"]
     files = db.execute("SELECT id,status FROM documents WHERE project_id=%s FOR UPDATE", (pid,)).fetchall()
     if any(f["status"] not in ("ready", "needs_ocr") for f in files):
@@ -120,7 +159,10 @@ def generate(db, c):
     duplicates = len(groups) + len(previous) - len(pool)
     if not pool:
         raise HTTPException(422, "No usable questions found.")
-    questions, minutes = assemble(pool, c)
+    candidates = [q for q in pool if q["frequency"] >= 2] if frequent else pool
+    if not candidates:
+        raise HTTPException(422, "No repeated questions yet. Add another paper or generate a regular mock.")
+    questions, minutes = assemble(candidates, c)
     total = sum(q["marks"] for q in questions)
     row = db.execute(
         """INSERT INTO papers(project_id,snapshot,minutes,marks,question_count)

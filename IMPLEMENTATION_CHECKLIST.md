@@ -9,6 +9,8 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 4. Optional hosted sign-in with verified Google email or phone claims (mock provider)
 - [x] 4. Wire provider settings into staging and check required configuration without logging credentials
 - [x] 4. Local Google OAuth callback, Gmail delivery and six-digit single-use student verification
+- [x] 4. Link an existing verified password account to the same verified Google email, with password confirmation and single-use session binding (simulated provider)
+- [ ] 4. Confirm live linking and password recovery on a disposable Google account
 - [ ] 4. Live mobile sign-in with an issuer enforcing SMS OTP
 - [x] 5. Academic onboarding, subject choices and goals
 - [x] 5. Academic profile editing and confirmed attempt reset while preserving saved papers
@@ -16,6 +18,7 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 5. Private removable profile thumbnails, calculated age group and optional profile details
 - [ ] 5. Validate the full subject catalog for each launch board, class and academic year
 - [x] 6. Dashboard and student navigation
+- [x] 6. Show attempt count, pending evaluations, mean graded percentage and a daily subject suggestion
 - [x] 7. Private named subject collections and multi-file uploads
 - [x] 8. Background text extraction for numbered papers with existing OCR worker
 - [x] 8. Filter common English headers, answer keys, instructions and standalone OR separators
@@ -25,18 +28,23 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 8. Offline OCR language pack selection and embedded diagram extraction for single-reference PDF and DOCX examples
 - [x] 8. Source-line fallback with subject and index validation (synthetic responses)
 - [x] 8. Recognize subject headings and question numbering in four additional languages and capture bounded vector illustrations
+- [x] 8. Filter numbered instructions and inline solutions and split punctuation-delimited alternatives in synthetic papers
 - [ ] 8. Comprehensive subject verification, OCR fallback, exact grouped questions and diagrams
 - [x] 9. Normalize numerical variants and count recurring questions
 - [x] 9. Count distinct source papers, match common paraphrases and group injected similarity vectors
 - [x] 9. Match multilingual definition and numeric variants locally while preserving question wording
+- [x] 9. Continue deterministic matching when the optional embeddings provider fails
+- [x] 9. Generate a frequently asked mock from prompts found in at least two saved sources
 - [ ] 9. Validate live semantic matching on permitted multilingual material
 - [x] 10. Automatic section-aware generation and temporary source cleanup
 - [x] 10. Match approved template slots and shorten incomplete papers by marks in synthetic tests
+- [x] 10. Exercise the CBSE Class 10 Mathematics 2026–27 section counts and mark distribution with a complete synthetic pool
 - [ ] 10. Strict board templates and adjusted timing validated against approved papers
 - [x] 11. Load approved catalog metadata and keep prompts hidden before start
 - [x] 11. Private bookmarks and post-attempt access to printable paper content
 - [x] 11. Validate approved records and prevent conflicting templates and embedded answer keys
 - [x] 11. Check search, bookmark filtering and printable sections in Chrome with a synthetic paper
+- [x] 11. Prepare original unpublished Class 10 Mathematics and Science draft tests and check their structure and totals
 - [ ] 11. Populate approved board library and validate filters and PDF printing against real papers
 - [x] 12. Scrollable exam, review markers, question palette and text size controls
 - [x] 12. Temporary notes and subject-dependent arithmetic calculator
@@ -50,10 +58,12 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [ ] 13. Validate discipline events across real mobile interruptions
 - [x] 14. Lock paper and allow one PDF during a separate 30-minute window
 - [x] 14. Assemble camera images into one PDF on device (simulated input)
+- [x] 14. Preview, rotate and reorder pages before upload and verify PDF orientation in Chrome with simulated input
 - [x] 14. Resume an upload on a second authenticated client and revoke the previous session
 - [ ] 14. Real-device camera validation and mobile handover
 - [x] 15. Validate synthetic grades and delete encrypted sheet on success
 - [x] 15. Test separate grading prompts and partial credit with synthetic responses and expire stale sheets
+- [x] 15. Preserve encrypted sheets across repeated provider errors, pause requests temporarily, show retry and deletion times, and recover automatically in a simulated outage
 - [ ] 15. Validate live handwriting and diagram grading against marked work and check sheet removal end to end
 - [x] 16. Store per-question marks and explanations and return attempt history
 - [x] 16. Historical charts, feedback, practice grades, estimated question viewing time and targeted retakes (synthetic attempts)

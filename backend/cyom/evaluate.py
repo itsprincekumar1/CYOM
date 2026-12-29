@@ -7,6 +7,7 @@ from io import BytesIO
 from typing import Literal
 
 import httpx
+import psycopg
 import pypdfium2 as pdfium
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
@@ -121,15 +122,25 @@ def score(questions, first, second):
     }
 
 
+def available(db):
+    return (
+        configured()
+        and not db.execute("SELECT 1 FROM grading_outage WHERE retry_at > statement_timestamp()").fetchone()
+    )
+
+
 def run_once():
     from .processor import connect
 
     if not configured():
         return False
     with connect() as db:
+        if not available(db):
+            return False
         row = db.execute("""SELECT s.id,s.sheet,p.snapshot,j.board,j.grade,j.subject
         FROM sittings s JOIN papers p ON s.paper_id=p.id JOIN projects j ON j.id=p.project_id
-        WHERE s.state='submitted' AND s.retry_at<=now() ORDER BY finished FOR UPDATE OF s SKIP LOCKED LIMIT 1""").fetchone()
+        WHERE s.state='submitted' AND s.retry_at<=now() AND finished>now()-interval '24 hours'
+        ORDER BY retry_at FOR UPDATE OF s SKIP LOCKED LIMIT 1""").fetchone()
         if not row:
             return False
         try:
@@ -140,15 +151,21 @@ def run_once():
                 questions, assess(questions, pages, context), assess(questions, pages, context, True)
             )
             db.execute(
-                "UPDATE sittings SET state='graded',sheet=NULL,result=%s WHERE id=%s",
+                "UPDATE sittings SET state='graded',sheet=NULL,grading_issue=NULL,result=%s WHERE id=%s",
                 (Jsonb(result), row["id"]),
             )
-        except Exception:
+        except psycopg.Error:
+            raise
+        except Exception as exc:
+            provider = isinstance(exc, httpx.HTTPError)
+            if provider:
+                db.execute("""INSERT INTO grading_outage VALUES(true,clock_timestamp()+interval '15 minutes')
+                    ON CONFLICT(singleton) DO UPDATE SET retry_at=excluded.retry_at""")
             db.execute(
                 """UPDATE sittings SET grading_attempts=grading_attempts+1,
-            retry_at=now()+interval '5 minutes',
-            state=CASE WHEN grading_attempts>=2 THEN 'incomplete' ELSE state END,
-            sheet=CASE WHEN grading_attempts>=2 THEN NULL ELSE sheet END WHERE id=%s""",
-                (row["id"],),
+                grading_issue=%s, retry_at=clock_timestamp()+CASE
+                WHEN grading_attempts>=2 THEN interval '2 hours'
+                WHEN %s THEN interval '15 minutes' ELSE interval '5 minutes' END WHERE id=%s""",
+                ("provider" if provider else "evaluation", provider, row["id"]),
             )
         return True

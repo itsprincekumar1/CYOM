@@ -17,6 +17,9 @@ type Attempt = {
   started: string;
   finished: string;
   state: string;
+  grading_issue?: string;
+  retry_at: string;
+  delete_at: string;
   reports?: number[];
   predefined?: boolean;
   reviews?: Record<string, string | null>;
@@ -151,10 +154,31 @@ export default function History({
                     Retry {k}
                   </button>
                 ))}
-              {x.state === "terminated" ? (
+              {x.grading_issue === "expired" ? (
+                <p>
+                  Evaluation expired. Your encrypted sheet was deleted without a
+                  score. You can retake this paper in My Exams.
+                </p>
+              ) : x.state === "terminated" ? (
                 "Caught Cheating · 0 marks"
               ) : x.state === "submitted" ? (
-                "Evaluation pending"
+                <div role="status">
+                  {x.grading_issue === "provider"
+                    ? "Grading service unavailable."
+                    : "Evaluation pending."}
+                  {x.grading_issue &&
+                    new Date(x.retry_at) < new Date(x.delete_at) && (
+                      <p>
+                        Automatic retry from{" "}
+                        {new Date(x.retry_at).toLocaleString()}.
+                      </p>
+                    )}
+                  <p>
+                    Keep your PDF. Your encrypted copy is deleted after grading
+                    or by {new Date(x.delete_at).toLocaleString()} if grading
+                    fails.
+                  </p>
+                </div>
               ) : !r ? (
                 x.state
               ) : (

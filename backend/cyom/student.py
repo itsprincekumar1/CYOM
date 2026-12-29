@@ -155,10 +155,12 @@ async def upload(request: Request, response: Response, c=Depends(owned), db=Depe
 
 
 @router.post("/collections/{cid}/generate")
-def generate(c=Depends(owned), db=Depends(connection)):
+def generate(frequent: bool = False, c=Depends(owned), db=Depends(connection)):
     from . import papers
 
-    return papers.generate(db, c)
+    if c["catalog_key"]:
+        raise HTTPException(403, "Library papers cannot be customized.")
+    return papers.generate(db, c, frequent=frequent)
 
 
 @router.post("/collections/{cid}/clear")
@@ -171,7 +173,7 @@ def clear(c=Depends(owned), db=Depends(connection)):
 
 
 def expire(db):
-    db.execute("""UPDATE sittings SET state='incomplete',sheet=NULL WHERE state='submitted'
+    db.execute("""UPDATE sittings SET state='incomplete',sheet=NULL,grading_issue='expired' WHERE state='submitted'
     AND finished<=statement_timestamp()-interval '24 hours'""")
     db.execute("""UPDATE sittings SET state='upload',finished=deadline
     WHERE state='writing' AND deadline<=statement_timestamp()""")
@@ -265,8 +267,8 @@ async def submit(sid: UUID, request: Request, user=Depends(ready), db=Depends(co
 
     from . import evaluate, processor, storage
 
-    if not evaluate.configured():
-        raise HTTPException(503, "Grading is not configured. Your answer sheet has not been stored.")
+    if not evaluate.available(db):
+        raise HTTPException(503, "Grading unavailable. Keep your PDF and retry within the upload window.")
 
     body = await documents.upload_body(request, None)
     # Start the submission transaction when the complete body is available.
@@ -295,7 +297,9 @@ async def submit(sid: UUID, request: Request, user=Depends(ready), db=Depends(co
 def history(user=Depends(ready), db=Depends(connection)):
     expire(db)
     return db.execute(
-        """SELECT s.id,s.started,s.finished,s.state,s.result,s.viewed,p.marks,j.name,j.subject, ARRAY(SELECT position+1 FROM question_flags WHERE sitting_id=s.id ORDER BY position) as reports,
+        """SELECT s.id,s.started,s.finished,s.state,s.result,s.viewed,s.grading_issue,s.retry_at,
+        s.finished + interval '24 hours' AS delete_at,
+        p.marks,j.name,j.subject, ARRAY(SELECT position+1 FROM question_flags WHERE sitting_id=s.id ORDER BY position) as reports,
     c.catalog_key IS NOT NULL AS predefined, (SELECT json_object_agg(position+1,verdict) FROM question_flags WHERE sitting_id=s.id) AS reviews
     FROM sittings s JOIN papers p ON p.id=s.paper_id JOIN projects j ON j.id=p.project_id JOIN student_collections c ON c.project_id=j.id
     WHERE s.student_id=%s ORDER BY started DESC""",
@@ -370,10 +374,10 @@ def preferences(data: Preferences, user=Depends(ready), db=Depends(connection)):
 
 
 @router.get("/capabilities")
-def capabilities(user=Depends(ready)):
+def capabilities(user=Depends(ready), db=Depends(connection)):
     from . import evaluate
 
-    return {"grading": evaluate.configured()}
+    return {"grading": evaluate.available(db)}
 
 
 @router.post("/abandon/{sid}")

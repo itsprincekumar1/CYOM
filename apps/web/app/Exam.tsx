@@ -348,7 +348,8 @@ export default function Exam({
                 )}
                 <p>
                   Include every page in order in one PDF, up to 30 pages and 20
-                  MiB.
+                  MiB. Keep a copy. We delete your sheet after grading or 24
+                  hours after writing ends if grading fails.
                 </p>
                 <Scanner
                   submit={async (file) => {
