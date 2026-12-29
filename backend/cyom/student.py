@@ -417,7 +417,11 @@ def correct(data: Correction, c=Depends(owned), user=Depends(ready), db=Depends(
     if data.text is None:
         items.pop(data.index)
     elif data.text.strip():
-        items[data.index]["text"] = data.text.strip()
+        item = items[data.index]
+        if item.pop("facsimile", None):
+            item.pop("figure", None)
+            item.pop("source_slot", None)
+        item["text"] = data.text.strip()
     else:
         raise HTTPException(422, "Enter the corrected question.")
     db.execute(

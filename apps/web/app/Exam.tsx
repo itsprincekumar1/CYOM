@@ -15,6 +15,7 @@ type Sitting = {
   questions: {
     section: string;
     figure?: string;
+    facsimile?: string;
     text: string;
     marks: number;
     options: Part[];
@@ -432,9 +433,18 @@ export default function Exam({
                       <h3>{q.section}</h3>
                     )}
                     <p>
-                      <b>{i + 1}.</b> {q.text} <b> [{q.marks}]</b>
+                      <b>{i + 1}.</b> {!q.facsimile && q.text}{" "}
+                      <b> [{q.marks}]</b>
                     </p>
-                    {q.figure && <Figure src={q.figure} />}
+                    {q.facsimile && /attempt either/i.test(q.text) && (
+                      <small>Answer the alternative shown here.</small>
+                    )}
+                    {q.figure && (
+                      <Figure
+                        src={q.figure}
+                        question={q.facsimile ? q.text : undefined}
+                      />
+                    )}
                     {[...q.options, ...q.subparts].map((x, n) => (
                       <p key={n}>
                         ({x.label}) {x.text}

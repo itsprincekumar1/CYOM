@@ -177,16 +177,28 @@ def run_once():
     return True
 
 
-if __name__ == "__main__":
-    from . import evaluate, issues
-
+def poll(job):
     while True:
         try:
-            work = run_once()
-            graded = evaluate.run_once()
-            checked = issues.run_once()
-            if not (work or graded or checked):
+            if not job():
                 time.sleep(2)
         except psycopg.Error:
             LOG.warning("Job database unavailable")
             time.sleep(5)
+
+
+def evaluate_pending():
+    from . import evaluate, issues
+
+    graded = evaluate.run_once()
+    checked = issues.run_once()
+    return graded or checked
+
+
+if __name__ == "__main__":
+    from threading import Thread
+
+    # Document scanning/rendering runs in subprocesses. A long vision request
+    # must not prevent the worker from claiming new document jobs.
+    Thread(target=poll, args=(evaluate_pending,), daemon=True).start()
+    poll(run_once)

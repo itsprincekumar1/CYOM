@@ -31,11 +31,13 @@ def extract(data, suffix, selected=None):
         if len(pages) >= 500 or length > 2_000_000:
             raise ValueError("Extraction limit reached")
         pages.append({"text": text, "confidence": score})
+    from . import cbse
     from .figures import illustrations
     from .layout import inspect
     from .render import pagination
 
     return {
+        "board_rows": cbse.extract(data, pages) if suffix == "pdf" and not selected else None,
         "rendered": pagination(data) if suffix == "docx" and not selected else None,
         "figures": figures or illustrations(data, suffix, pages),
         "layout": inspect(data, suffix, pages, selected),

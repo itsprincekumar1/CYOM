@@ -1,2 +1,8 @@
 import next from "eslint-config-next";
-export default [...next, {rules: {"react-hooks/set-state-in-effect": "warn"}}];
+export default [
+  ...next,
+  {
+    files: ["**/*.{js,jsx,ts,tsx}"],
+    rules: { "react-hooks/set-state-in-effect": "warn" },
+  },
+];

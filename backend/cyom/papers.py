@@ -94,6 +94,14 @@ def assemble(pool, c):
         if r.get("template")
         and (r["board"], r["grade"], r["subject"]) == (c.get("board"), c.get("grade"), c["subject"])
     ]
+    for subject, count in (("Mathematics", 38), ("Science", 39)):
+        if c.get("board") == "CBSE" and c.get("grade") == 10 and c["subject"] == subject:
+            slots = defaultdict(list)
+            for q in pool:
+                if q.get("facsimile") == subject:
+                    slots[q["source_slot"]].append(q)
+            if sum(map(len, slots.values())) == len(pool) and set(slots) == set(range(1, count + 1)):
+                return order_paper([rng.choice(slots[n]) for n in sorted(slots)]), 180
     if not matches:
         if c.get("board") == "CBSE" and c.get("grade") == 10 and c["subject"] == "Mathematics":
             paper = cbse_maths(pool)
@@ -131,22 +139,26 @@ def generate(db, c, *, frequent=False):
     groups = []
     excluded = 0
     for file in files:
-        rows = clean.extract(documents.pages(file["id"], pid, db), c["subject"])
+        pages = documents.pages(file["id"], pid, db)
+        record = db.execute(
+            "SELECT payload FROM extraction_runs WHERE document_id=%s ORDER BY created_at DESC LIMIT 1",
+            (file["id"],),
+        ).fetchone()
+        payload = {}
+        if record:
+            raw = cipher().decrypt(bytes(record["payload"]))
+            if raw[:16] != file["id"].bytes:
+                raise HTTPException(503, "Source unavailable.")
+            payload = json.loads(raw[16:])
+        rows = payload.get("board_rows")
+        if rows and rows[0]["facsimile"] != c["subject"]:
+            raise HTTPException(422, "Paper does not match the selected subject.")
+        rows = rows or clean.extract(pages, c["subject"])
         if not rows:
             raise HTTPException(422, "Cannot extract questions from one paper. Replace this batch.")
-        figures = {}
-        if any(required(q["text"]) for q in rows):
-            record = db.execute(
-                "SELECT payload FROM extraction_runs WHERE document_id=%s AND selected IS NULL ORDER BY created_at DESC LIMIT 1",
-                (file["id"],),
-            ).fetchone()
-            if record:
-                raw = cipher().decrypt(bytes(record["payload"]))
-                if raw[:16] != file["id"].bytes:
-                    raise HTTPException(503, "Source unavailable.")
-                figures = json.loads(raw[16:]).get("figures", {})
+        figures = payload.get("figures", {})
         for q in rows:
-            if required(q["text"]):
+            if not q.get("figure") and required(q["text"]):
                 if q["text"] not in figures:
                     excluded += 1
                     continue

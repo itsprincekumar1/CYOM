@@ -40,6 +40,7 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 10. Match approved template slots and shorten incomplete papers by marks in synthetic tests
 - [x] 10. Exercise the CBSE Class 10 Mathematics 2026–27 section counts and mark distribution with a complete synthetic pool
 - [ ] 10. Strict board templates and adjusted timing validated against approved papers
+- [x] 10. Check the 2026–27 CBSE Class X Mathematics Standard and Science PDFs for full slot coverage, 80 marks and 180 minutes
 - [x] 11. Load approved catalog metadata and keep prompts hidden before start
 - [x] 11. Private bookmarks and post-attempt access to printable paper content
 - [x] 11. Validate approved records and prevent conflicting templates and embedded answer keys
@@ -62,6 +63,7 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 14. Resume an upload on a second authenticated client and revoke the previous session
 - [ ] 14. Real-device camera validation and mobile handover
 - [x] 15. Validate synthetic grades and delete encrypted sheet on success
+- [x] 15. Check a sparse Class X Mathematics Standard submission against the official scheme after shuffling, upload and local two-pass grading
 - [x] 15. Route source-line selection, question reports and grading through a shared provider and test local isolation from paid endpoints
 - [x] 15. Validate local Gemma 3 extraction, question review and two-pass scoring with generated papers (Chrome, two source PDFs, three questions, typeset answer PDF, 6/6)
 - [ ] 15. Repeat accuracy checks on the paid provider after local acceptance and billing approval

@@ -90,6 +90,8 @@ def consolidate(pool, groups):
             q = {k: first[k] for k in ("text", "section", "options", "subparts")}
             if first.get("figure"):
                 q["figure"] = first["figure"]
+            if first.get("facsimile"):
+                q.update(facsimile=first["facsimile"], source_slot=first["source_slot"])
             q.update(marks=first["marks"] or (1 if q["options"] else 2), frequency=0)
             entries[key] = q
         seen.setdefault(key, set()).update(x["document_id"] for x in copies)

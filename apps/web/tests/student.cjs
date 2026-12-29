@@ -4,6 +4,9 @@ const { randomUUID } = require("node:crypto");
 const fs = require("node:fs"),
   path = require("node:path");
 (async () => {
+  const cbse = process.env.CYOM_CBSE_DIR;
+  const science = process.env.CYOM_SUBJECT === "Science";
+  const count = cbse ? (science ? 39 : 38) : 3;
   const browser = await chromium.launch({
     channel: process.env.CHROME_CHANNEL || undefined,
   });
@@ -35,9 +38,12 @@ const fs = require("node:fs"),
     await page.getByLabel("Name", { exact: true }).fill("Demo");
     await page.getByLabel("Date of birth").fill("2002-01-01");
     await click("Continue");
+    if (cbse) await page.locator("[name=grade]").selectOption("10");
     await click("Continue");
     await click("Continue");
-    await page.getByLabel("Mathematics").check();
+    await page
+      .getByLabel(science ? "Science" : "Mathematics", { exact: true })
+      .check();
     await click("Continue");
     await click("Finish");
     await click("Create Mock");
@@ -75,23 +81,52 @@ const fs = require("node:fs"),
           buffer: Buffer.from(await doc.save()),
         });
       }
-      await page.locator("input[type=file]").setInputFiles(papers);
-      await expect(page.getByText("ready · ready")).toBeVisible({
-        timeout: 65000,
+      await page
+        .locator("input[type=file]")
+        .setInputFiles(
+          cbse
+            ? [
+                path.join(
+                  cbse,
+                  science ? "Science-SQP.pdf" : "MathsStandard-SQP.pdf",
+                ),
+              ]
+            : papers,
+        );
+      await expect(
+        page.getByText(cbse ? /ready/ : "ready · ready"),
+      ).toBeVisible({
+        timeout: cbse ? 600000 : 65000,
       });
       await click("Generate mock");
-      await expect(page.getByText(/3 saved questions/)).toBeVisible();
+      await expect(
+        page.getByText(cbse ? /saved questions/ : /3 saved questions/),
+      ).toBeVisible({ timeout: 60000 });
       await click("Open →");
       await page.getByRole("checkbox").check();
+      const starting = page.waitForResponse((r) => r.url().endsWith("/start"));
       await click("Start examination");
-      await expect(page.locator("[data-question]")).toHaveCount(3);
+      const live = (await (await starting).json()).questions;
+      if (cbse) {
+        console.log(
+          "Questions",
+          live.length,
+          "marks",
+          live.reduce((s, q) => s + q.marks, 0),
+        );
+        expect(live.reduce((s, q) => s + q.marks, 0)).toBe(80);
+        expect(new Set(live.map((q) => q.source_slot)).size).toBe(count);
+      }
+      await expect(page.locator("[data-question]")).toHaveCount(count);
       const questions = await page.locator("[data-question]").allInnerTexts();
-      await page.getByText("Rough work and calculator").click();
+      await page.getByText(/^Rough work/).click();
       await page.locator("textarea").fill("scratch");
-      await page.getByLabel("First number").fill("12");
-      await page.getByLabel("Second number").fill("7");
-      await click("Calculate");
-      await expect(page.locator("output")).toHaveText("19");
+      if (!science) {
+        await page.getByLabel("First number").fill("12");
+        await page.getByLabel("Second number").fill("7");
+        await click("Calculate");
+        await expect(page.locator("output")).toHaveText("19");
+      }
       await expect(page.getByText(/must never appear/)).toHaveCount(0);
       await page
         .getByRole("button", { name: "Attempted", exact: true })
@@ -124,6 +159,16 @@ const fs = require("node:fs"),
         const answers = await PDFDocument.create();
         const sheet = answers.addPage();
         questions.forEach((text, i) => {
+          if (cbse) {
+            if (live[i].source_slot === 1) {
+              console.log("Answering shuffled number", i + 1);
+              sheet.drawText(
+                "Question " + (i + 1) + ". Answer: " + (science ? "A" : "B"),
+                { x: 40, y: 710, size: 28 },
+              );
+            }
+            return;
+          }
           const answer = text.includes("square")
             ? "Area = 4 x 4 = 16 square units"
             : text.includes("Solve for y")
@@ -154,7 +199,14 @@ const fs = require("node:fs"),
         );
         const [attempt] = await history.json();
         expect(attempt.state).toBe("graded");
-        expect(attempt.result.items).toHaveLength(3);
+        expect(attempt.result.items).toHaveLength(count);
+        if (cbse)
+          console.log(
+            "Graded",
+            attempt.result.items
+              .filter((q) => q.status !== "unanswered")
+              .map((q) => [q.number, q.status, q.awarded]),
+          );
         expect(attempt.result.maximum).toBeGreaterThan(0);
         const deleted = await page.request.post(
           "http://localhost:3000/api/account/delete",
@@ -164,6 +216,12 @@ const fs = require("node:fs"),
           },
         );
         expect(deleted.ok()).toBeTruthy();
+        if (cbse) {
+          const answered = live.findIndex((q) => q.source_slot === 1);
+          expect(attempt.result.items[answered].awarded).toBe(1);
+          expect(attempt.result.total).toBe(1);
+          expect(attempt.result.maximum).toBe(80);
+        }
         return;
       }
       await page.getByText("Scan pages with your camera").click();

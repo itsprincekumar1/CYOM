@@ -1,6 +1,12 @@
 import { useState } from "react";
 import Image from "next/image";
-export default function Figure({ src }: { src: string }) {
+export default function Figure({
+  src,
+  question,
+}: {
+  src: string;
+  question?: string;
+}) {
   const [zoom, toggle] = useState(false);
   return (
     <div style={{ overflow: "auto", maxWidth: "100%" }}>
@@ -9,12 +15,18 @@ export default function Figure({ src }: { src: string }) {
         aria-pressed={zoom}
         onClick={() => toggle(!zoom)}
       >
-        {zoom ? "Fit diagram" : "Zoom diagram"}
+        {question
+          ? zoom
+            ? "Fit question"
+            : "Zoom question"
+          : zoom
+            ? "Fit diagram"
+            : "Zoom diagram"}
       </button>
       <Image
         unoptimized
         src={src}
-        alt="Reference diagram for this question"
+        alt={question || "Reference diagram for this question"}
         width={1200}
         height={800}
         style={{

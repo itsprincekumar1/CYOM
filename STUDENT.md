@@ -12,6 +12,15 @@ Roll out behind a separate branch. Validate with permitted representative papers
 
 ## Development configuration
 
+### CBSE Class X regression checks
+
+Download Mathematics Standard (041) and Science (086) from the [2026–27 CBSE sample papers](https://cbseacademic.nic.in/sqp_classx_2026-27.html). Keep the original filenames and set `CYOM_CBSE_DIR` to the local directory. Keep these PDFs and marking schemes outside Git. The schemes are used to check synthetic submissions independently and are never sent to the grader.
+
+* Run `python -m pytest -q tests/test_cbse.py` in backend. The two file tests skip when the directory is unset.
+* In the local Chrome grading check below, set `CYOM_SUBJECT` to `Mathematics` and then `Science`. Use a development instance with local mail and Ollama. Each run submits one typeset response for the original first question under its shuffled number. Check that the result gives one mark out of 80 and leaves all other answers blank. The test deletes the disposable account on success.
+
+The parser recognizes these specific layouts by their title, page geometry, question numbers and totals. It keeps the question body as a zoomable crop to preserve formulas and diagrams. Embedded choices retain their order. Assertion/reason choices are separate and can shuffle. Numbered alternatives share a slot. For unnumbered OR branches the parser keeps the first branch. This check does not establish accuracy for other PDFs, fully answered scripts, handwriting or diagrams in student submissions.
+
 For the existing Windows installation run `./Start-Cyom.ps1` from the repository in PowerShell. Use `-Build` after frontend changes or `-Restart` after backend changes. This uses the existing PostgreSQL cluster and Windows user credentials in `%LOCALAPPDATA%\CYOM` (data, pass.dpapi, optional google-local.dpapi, gmail.dpapi and smtp-user.txt). It leaves the system PostgreSQL instance alone. The script checks the web server and proxy, API liveness and worker process. The separate staging readiness check also requires Redis.
 
 Use `-LocalMail` for browser fixtures. Restart only between attempts. Never commit local credentials.
