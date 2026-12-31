@@ -120,8 +120,58 @@ def check_subject(text, subject):
     return bool(found.intersection(allowed))
 
 
+REUPLOAD = (
+    "This saved mock contains unreadable text or incomplete questions. "
+    "Create a new collection and upload the original papers again."
+)
+
+
+def broken_font(text):
+    # Legacy encodings often map Devanagari glyphs to combinations of
+    # Latin letters, dollar signs and braces rather than Unicode words.
+    if re.search(r"\(cid:\d+\)|\ufffd{2,}|[\ue000-\uf8ff]{3,}", text):
+        return True
+    markers = re.findall(r"H(?:o)?\$|go_r|[a-zA-Z]\{O[Ee]|[A-Za-z][§Ì¥à][A-Za-z]", text)
+    return len(markers) >= 2 or bool(markers and len(re.findall(r"[$_§{}àÌ¥°±]", text)) >= 3)
+
+
+def fragment(q):
+    if q.get("facsimile"):
+        return False
+    text = " ".join([q["text"], *(part["text"] for part in q.get("options", []) + q.get("subparts", []))])
+    if re.search(
+        r"minute[s]? time has been allotted|will read the question paper|write the q\.?p\.? code|this question paper (?:contains|consists)",
+        text,
+        re.I,
+    ):
+        return True
+    if re.search(r"\bsection\s+[a-z]\b.*\bsection\s+[a-z]\b", q.get("section") or "", re.I):
+        return True
+    if re.fullmatch(r"assertion|reason|attempt either option|section [a-z]", q["text"].strip(" .:"), re.I):
+        return True
+    if (
+        len(re.findall(r"\b\d+[a-z]{3,}\b|[a-z]{2,}[@$=][a-z]{2,}|\b[a-z]+\d+\b", text, re.I)) >= 3
+        and len(re.findall(r"\b[a-z]{3,}\b", text, re.I)) >= 8
+        and not re.search(r"\b(the|which|find|is|of|and|for|given|explain)\b", text, re.I)
+    ):
+        return True
+    if broken_font(text):
+        return True
+    if re.search(r"[\u0900-\u097f\u0600-\u06ff\u0a00-\u0a7f]", text):
+        return False
+    if re.search(r"[=+×÷√∫≤≥]", text) and any(c.isalnum() for c in text):
+        return False
+    return sum(c.isalpha() for c in text) < 4
+
+
+def damaged(items):
+    return any(fragment(q) for q in items)
+
+
 def extract(pages, subject):
     text = "\n".join(p["text"] for p in pages)
+    if any(broken_font(line) for line in text.splitlines()):
+        raise HTTPException(422, "Unreadable PDF font. Upload a clear scan or an English-only copy.")
     matched = check_subject(text, subject)
     lines = []
     skipping = False
@@ -192,6 +242,8 @@ def extract(pages, subject):
         lines.append(line)
     result = []
     for q in parse([{"text": "\n".join(lines)}]):
+        if re.fullmatch(r"\s*\d+\s*", q["text"]) and not (q["options"] or q["subparts"]):
+            continue
         if NOISE.match(q["text"]) or re.match(
             r"^(?:read all instructions|each question carries|this paper contains|do not write|write your name)",
             q["text"],

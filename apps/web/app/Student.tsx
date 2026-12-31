@@ -37,6 +37,7 @@ type Collection = {
   question_count: number;
   catalog_key?: string;
   files: string[];
+  upload_errors?: { name: string; reason: string }[];
   papers: { id: string; count: number; minutes: number; marks: number }[];
 };
 function ageBand(dob: string) {
@@ -749,6 +750,59 @@ export default function Student() {
                         ? c.files.join(" · ")
                         : ""}
                   </p>
+                  {c.upload_errors?.map(({ name, reason }) => {
+                    const [kind, number, expected] = reason.split("/");
+                    const messages: Record<string, string> = {
+                      budget:
+                        "Processing stopped at the local AI spending limit.",
+                      service: "The AI service was unavailable.",
+                      marks: "The marks do not add up to the printed total.",
+                      section:
+                        "The marks in the section starting at question " +
+                        number +
+                        " do not match the instructions.",
+                      boundary:
+                        "Question boundaries on page " +
+                        number +
+                        " could not be confirmed.",
+                      count:
+                        "Found " +
+                        number +
+                        " questions. The paper specifies " +
+                        expected +
+                        ".",
+                      missing:
+                        "No matching questions were found for this subject.",
+                      attachment:
+                        "A diagram or map for question " +
+                        number +
+                        " could not be attached.",
+                      size: "The question images exceed the processing limit.",
+                    };
+                    return (
+                      <p role="alert" key={name}>
+                        <strong>{name}</strong>{" "}
+                        {messages[kind] ||
+                          "We could not verify the extracted page data."}{" "}
+                        Your upload and completed work are saved.
+                      </p>
+                    );
+                  })}
+                  {!!c.upload_errors?.length && (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          await api(
+                            "/student/collections/" + c.id + "/retry",
+                            {},
+                          );
+                        })
+                      }
+                    >
+                      Retry failed uploads
+                    </button>
+                  )}
                   {c.files.length > 0 && (
                     <button
                       onClick={() =>
@@ -787,7 +841,7 @@ export default function Student() {
                         if (generated.excluded)
                           fail(
                             generated.excluded +
-                              " questions were excluded because a required visual was unavailable.",
+                              " questions excluded because the text or a required visual was unreadable.",
                           );
                       })
                     }

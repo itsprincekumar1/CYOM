@@ -4,6 +4,8 @@ import os
 
 import httpx
 
+from . import budget
+
 
 def local():
     return os.getenv("CYOM_AI_PROVIDER", "openai") == "ollama"
@@ -59,13 +61,19 @@ def complete(messages, schema, timeout=40, review=False):
         if body.get("done_reason") == "length" or body.get("prompt_eval_count", 0) >= 8192:
             raise ValueError("Incomplete local response")
         return body["message"]["content"]
-    response = httpx.post(
+    response = budget.post(
         os.environ["CYOM_VISION_URL"],
         headers={"Authorization": "Bearer " + os.environ["CYOM_VISION_KEY"]},
         timeout=timeout,
         json={
             "model": (os.getenv("CYOM_REVIEW_MODEL") if review else None) or os.environ["CYOM_VISION_MODEL"],
             "response_format": {"type": "json_object"},
+            **(
+                {"reasoning_effort": "low"}
+                if schema.get("title") in ("Grades", "Correction", "Review")
+                and os.getenv("CYOM_AI_PROVIDER") == "openai"
+                else {}
+            ),
             "messages": messages,
         },
     )

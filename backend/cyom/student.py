@@ -121,7 +121,11 @@ def create(data: Collection, user=Depends(ready), db=Depends(connection)):
 def listing(user=Depends(ready), db=Depends(connection)):
     return db.execute(
         """SELECT p.id,p.name,p.subject,c.question_count,c.catalog_key,
-    ARRAY(SELECT status FROM documents WHERE project_id=p.id) AS files,
+    ARRAY(SELECT status FROM documents WHERE project_id=p.id ORDER BY created_at) AS files,
+    ARRAY(SELECT json_build_object('name',filename,'reason',processing_issue) FROM documents
+    WHERE project_id=p.id AND status='failed' AND processing_issue IS NOT NULL) AS upload_errors,
+    ARRAY(SELECT DISTINCT processing_issue FROM documents WHERE project_id=p.id
+          AND status='failed' AND processing_issue IS NOT NULL) AS upload_issues,
     ARRAY(SELECT json_build_object('id',id,'minutes',minutes,'marks',marks,'count',question_count)
     FROM papers WHERE project_id=p.id ORDER BY created_at DESC) AS papers
     FROM projects p JOIN student_collections c ON p.id=c.project_id JOIN workspaces w ON w.id=p.workspace_id
@@ -152,6 +156,19 @@ async def upload(request: Request, response: Response, c=Depends(owned), db=Depe
         raise HTTPException(413, "Generate a paper before adding more files.")
     data = await documents.upload_body(request, pid)
     return documents.upload(request, response, data, pid, db)
+
+
+@router.post("/collections/{cid}/retry")
+def retry_uploads(c=Depends(owned), db=Depends(connection)):
+    if c["catalog_key"]:
+        raise HTTPException(403, "Private collections only.")
+    retry = db.execute(
+        """UPDATE documents SET status='queued',due_at=now(),attempts=0,processing_issue=NULL
+                        WHERE project_id=%s AND status='failed' AND processing_issue IS NOT NULL
+                        AND scanned_at IS NOT NULL AND lease IS NULL""",
+        (c["project_id"],),
+    )
+    return {"queued": retry.rowcount}
 
 
 @router.post("/collections/{cid}/generate")
@@ -217,10 +234,19 @@ def resume(user=Depends(ready), db=Depends(connection)):
 
 @router.post("/papers/{pid}/start")
 def start(pid: UUID, user=Depends(ready), db=Depends(connection)):
+    from . import clean, papers
+
     uid = user["id"]
     db.execute("SELECT id FROM students WHERE id=%s FOR UPDATE", (uid,))
     if active(db, uid):
         raise HTTPException(409, "Finish your current exam first.")
+    original = db.execute(
+        """SELECT p.snapshot FROM papers p JOIN projects j ON p.project_id=j.id
+        JOIN workspaces w ON w.id=j.workspace_id WHERE p.id=%s AND w.owner_id=%s""",
+        (pid, uid),
+    ).fetchone()
+    if original and clean.damaged(papers.read(original["snapshot"])):
+        raise HTTPException(422, clean.REUPLOAD)
     if not db.execute(
         """INSERT INTO sittings(student_id,paper_id,deadline)
     SELECT w.owner_id,p.id,now()+make_interval(mins=>p.minutes)
@@ -399,11 +425,19 @@ class Correction(BaseModel):
 def questions(c=Depends(owned), user=Depends(ready), db=Depends(connection)):
     from hashlib import sha256
 
+    from . import clean
     from .papers import read
 
     if active(db, user["id"]):
         raise HTTPException(409, "Finish your examination before reviewing questions.")
-    return {"items": read(c["pool"]), "revision": sha256(c["pool"] or b"").hexdigest()}
+    items = read(c["pool"])
+    unreadable = [index for index, item in enumerate(items) if clean.damaged([item])]
+    return {
+        "items": items,
+        "revision": sha256(c["pool"] or b"").hexdigest(),
+        "warning": clean.REUPLOAD if unreadable else None,
+        "unreadable": unreadable,
+    }
 
 
 @router.post("/collections/{cid}/questions")
@@ -419,6 +453,7 @@ def correct(data: Correction, c=Depends(owned), user=Depends(ready), db=Depends(
     elif data.text.strip():
         item = items[data.index]
         if item.pop("facsimile", None):
+            item.pop("paired", None)
             item.pop("figure", None)
             item.pop("source_slot", None)
         item["text"] = data.text.strip()

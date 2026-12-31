@@ -4,9 +4,18 @@ const { randomUUID } = require("node:crypto");
 const fs = require("node:fs"),
   path = require("node:path");
 (async () => {
-  const cbse = process.env.CYOM_CBSE_DIR;
+  const real = process.env.CYOM_REAL_PDF;
+  const cbse = real || process.env.CYOM_CBSE_DIR;
+  const paired = process.env.CYOM_PAIRED_DIR;
+  const social = process.env.CYOM_SUBJECT === "Social Science";
   const science = process.env.CYOM_SUBJECT === "Science";
-  const count = cbse ? (science ? 39 : 38) : 3;
+  const count = real
+    ? Number(process.env.CYOM_EXPECT_COUNT)
+    : cbse
+      ? science
+        ? 39
+        : 38
+      : 3;
   const browser = await chromium.launch({
     channel: process.env.CHROME_CHANNEL || undefined,
   });
@@ -38,11 +47,11 @@ const fs = require("node:fs"),
     await page.getByLabel("Name", { exact: true }).fill("Demo");
     await page.getByLabel("Date of birth").fill("2002-01-01");
     await click("Continue");
-    if (cbse) await page.locator("[name=grade]").selectOption("10");
+    if (cbse || paired) await page.locator("[name=grade]").selectOption("10");
     await click("Continue");
     await click("Continue");
     await page
-      .getByLabel(science ? "Science" : "Mathematics", { exact: true })
+      .getByLabel(process.env.CYOM_SUBJECT || "Mathematics", { exact: true })
       .check();
     await click("Continue");
     await click("Finish");
@@ -53,6 +62,49 @@ const fs = require("node:fs"),
     expect(
       await page.evaluate(() => document.body.scrollWidth),
     ).toBeLessThanOrEqual(390);
+    if (paired) {
+      const files = fs
+        .readdirSync(paired)
+        .filter((name) => /^30-[1-4]-[123] Maths Standard\.pdf$/i.test(name))
+        .sort();
+      expect(files.length).toBeGreaterThan(0);
+      await page
+        .locator("input[type=file]")
+        .setInputFiles(files.map((name) => path.join(paired, name)));
+      await expect(
+        page.getByText(Array(files.length).fill("ready").join(" · "), {
+          exact: true,
+        }),
+      ).toBeVisible({ timeout: 1800000 });
+      await click("Generate mock");
+      await expect(page.getByText(/saved questions/)).toBeVisible({
+        timeout: 60000,
+      });
+      await click("Open →");
+      await page.getByRole("checkbox").check();
+      const started = page.waitForResponse((r) => r.url().endsWith("/start"));
+      await click("Start examination");
+      const qs = (await (await started).json()).questions;
+      expect(qs).toHaveLength(14);
+      expect(qs.reduce((total, q) => total + q.marks, 0)).toBe(40);
+      expect(new Set(qs.map((q) => q.source_slot)).size).toBe(14);
+      expect(
+        qs.every(
+          (q) => q.paired && q.figure.startsWith("data:image/jpeg;base64,"),
+        ),
+      ).toBe(true);
+      const images = page.locator("[data-question] img");
+      await expect(images).toHaveCount(14);
+      for (const image of await images.all()) {
+        await image.scrollIntoViewIfNeeded();
+        await image.evaluate((el) => el.decode());
+      }
+      console.log(
+        files.length,
+        "bilingual papers, 14 readable question images, 40 marks",
+      );
+      return;
+    }
     if (process.env.CYOM_TEST_SCAN || process.env.CYOM_TEST_GRADE) {
       const { PDFDocument } = require("pdf-lib");
       const papers = [];
@@ -84,14 +136,16 @@ const fs = require("node:fs"),
       await page
         .locator("input[type=file]")
         .setInputFiles(
-          cbse
-            ? [
-                path.join(
-                  cbse,
-                  science ? "Science-SQP.pdf" : "MathsStandard-SQP.pdf",
-                ),
-              ]
-            : papers,
+          real
+            ? [real]
+            : cbse
+              ? [
+                  path.join(
+                    cbse,
+                    science ? "Science-SQP.pdf" : "MathsStandard-SQP.pdf",
+                  ),
+                ]
+              : papers,
         );
       await expect(
         page.getByText(cbse ? /ready/ : "ready · ready"),
@@ -114,14 +168,37 @@ const fs = require("node:fs"),
           "marks",
           live.reduce((s, q) => s + q.marks, 0),
         );
-        expect(live.reduce((s, q) => s + q.marks, 0)).toBe(80);
+        if (real) {
+          expect(
+            live.every(
+              (q) => q.visual && q.figure.startsWith("data:image/jpeg;base64,"),
+            ),
+          ).toBeTruthy();
+          if (social) {
+            for (const letter of ["A", "B", "C", "D"]) {
+              const items = live.filter(
+                (q) => q.section === "Section " + letter,
+              );
+              expect(items.reduce((s, q) => s + q.marks, 0)).toBe(20);
+            }
+          }
+          console.log(
+            "Slots",
+            live
+              .map((q) => [q.source_slot, q.marks])
+              .sort((a, b) => a[0] - b[0]),
+          );
+        }
+        expect(live.reduce((s, q) => s + q.marks, 0)).toBe(
+          real ? Number(process.env.CYOM_EXPECT_MARKS) : 80,
+        );
         expect(new Set(live.map((q) => q.source_slot)).size).toBe(count);
       }
       await expect(page.locator("[data-question]")).toHaveCount(count);
       const questions = await page.locator("[data-question]").allInnerTexts();
       await page.getByText(/^Rough work/).click();
       await page.locator("textarea").fill("scratch");
-      if (!science) {
+      if (!science && !social) {
         await page.getByLabel("First number").fill("12");
         await page.getByLabel("Second number").fill("7");
         await click("Calculate");
@@ -163,8 +240,19 @@ const fs = require("node:fs"),
             if (live[i].source_slot === 1) {
               console.log("Answering shuffled number", i + 1);
               sheet.drawText(
-                "Question " + (i + 1) + ". Answer: " + (science ? "A" : "B"),
-                { x: 40, y: 710, size: 28 },
+                "Question " +
+                  (i + 1) +
+                  ". Answer: " +
+                  (social
+                    ? process.env.CYOM_ANSWER
+                    : real
+                      ? science
+                        ? "D"
+                        : "(a) Arithmetic progression\na = -30, d = -24 - (-30) = 6, n = 30\nS_n = n/2 [2a + (n-1)d]\nS_30 = (30/2) [2(-30) + 29(6)]\n= 15(-60 + 174) = 15 x 114 = 1710"
+                      : science
+                        ? "A"
+                        : "B"),
+                { x: 30, y: 710, size: real ? 20 : 28, lineHeight: 32 },
               );
             }
             return;
@@ -208,6 +296,13 @@ const fs = require("node:fs"),
               .map((q) => [q.number, q.status, q.awarded]),
           );
         expect(attempt.result.maximum).toBeGreaterThan(0);
+        if (real) {
+          expect(attempt.result.total).toBe(science || social ? 1 : 2);
+          expect(attempt.result.maximum).toBe(
+            Number(process.env.CYOM_EXPECT_MARKS),
+          );
+          return;
+        }
         const deleted = await page.request.post(
           "http://localhost:3000/api/account/delete",
           {
@@ -216,7 +311,7 @@ const fs = require("node:fs"),
           },
         );
         expect(deleted.ok()).toBeTruthy();
-        if (cbse) {
+        if (cbse && !real) {
           const answered = live.findIndex((q) => q.source_slot === 1);
           expect(attempt.result.items[answered].awarded).toBe(1);
           expect(attempt.result.total).toBe(1);
@@ -273,6 +368,16 @@ const fs = require("node:fs"),
     await expect(page.getByText("Try a demo")).toBeVisible();
     console.log("Student mobile journey passed");
   } finally {
+    if (paired || real) {
+      const removed = await page.request.post(
+        "http://localhost:3000/api/account/delete",
+        {
+          headers: { "X-CYOM": "1", Origin: "http://localhost:3000" },
+          data: { password },
+        },
+      );
+      console.log("Temporary account deleted", removed.ok());
+    }
     await browser.close();
   }
 })().catch((e) => {

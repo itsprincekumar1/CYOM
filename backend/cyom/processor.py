@@ -31,7 +31,9 @@ def claim():
                 status=CASE WHEN reprocess_pages IS NOT NULL THEN status WHEN scanned_at IS NULL THEN 'scanning' ELSE 'extracting' END
             WHERE id=(SELECT id FROM documents WHERE due_at <= now()
                       ORDER BY due_at FOR UPDATE SKIP LOCKED LIMIT 1)
-            RETURNING id,lease,filename,ciphertext,scanned_at,reprocess_pages,last_ordinal,
+            RETURNING id,lease,filename,ciphertext,scanned_at,reprocess_pages,last_ordinal,extraction_progress,
+            (SELECT p.subject FROM projects p JOIN student_collections c ON c.project_id=p.id
+             WHERE p.id=documents.project_id AND c.catalog_key IS NULL) AS student_subject,
             (SELECT CASE WHEN p.subject IN ('English','Hindi','Sanskrit','Punjabi','Urdu') THEN p.subject ELSE s.details->>'language' END FROM projects p JOIN workspaces w ON w.id=p.workspace_id JOIN student_profiles s ON s.student_id=w.owner_id WHERE p.id=documents.project_id) AS language
         """).fetchone()
 
@@ -52,7 +54,47 @@ def scan(data, suffix):
     return result.returncode == 0
 
 
-def process(job):
+def previous_visual(doc, data, subject, lang, key):
+    """Reuse a verified extraction only within this student's private collections."""
+    from hashlib import sha256
+
+    with connect() as db:
+        row = db.execute(
+            """
+        SELECT src.id, r.payload FROM documents dst
+        JOIN projects a ON a.id=dst.project_id
+        JOIN workspaces wa ON wa.id=a.workspace_id
+        JOIN documents src ON src.checksum=dst.checksum AND src.id<>dst.id
+        JOIN projects b ON b.id=src.project_id AND b.subject=a.subject
+        JOIN workspaces wb ON wb.id=b.workspace_id AND wb.owner_id=wa.owner_id
+        JOIN student_collections c ON c.project_id=b.id AND c.catalog_key IS NULL
+        JOIN extraction_runs r ON r.document_id=src.id
+        WHERE dst.id=%s AND dst.checksum=%s AND a.subject=%s
+        AND src.status='ready' AND src.scanned_at IS NOT NULL AND r.selected IS NULL
+        AND r.settings->>'prompt'='OpenAI source regions' AND r.settings->>'ocr'=%s
+        ORDER BY r.created_at DESC LIMIT 1""",
+            (doc, sha256(data).digest(), subject, "Tesseract.js " + lang),
+        ).fetchone()
+    if not row:
+        return None
+    raw = key.decrypt(bytes(row["payload"]))
+    if raw[:16] != row["id"].bytes:
+        raise ValueError("Source mismatch")
+    payload = json.loads(raw[16:])
+    questions = payload.get("board_rows")
+    if (
+        payload.get("visual_required")
+        and questions
+        and payload.get("pages")
+        and not payload.get("visual_error")
+        and not payload.get("questions")
+        and all(q.get("visual") and q.get("facsimile") == subject and q.get("figure") for q in questions)
+    ):
+        return payload
+    return None
+
+
+def process(job, *, reuse_only=False):
     key = cipher()
     doc = job["id"]
     match = (doc, job["lease"])
@@ -85,9 +127,39 @@ def process(job):
     args = selected or ()
     if lang != "eng":
         args = ("--lang=" + lang, *args)
-    result = invoke("extract", data, suffix, args)
-    result.check_returncode()
-    payload = json.loads(result.stdout)
+    if job.get("student_subject"):
+        args = ("--subject=" + job["student_subject"], *args)
+    from .vision import enabled
+
+    payload = None
+    if suffix == "pdf" and not selected and job.get("student_subject") and (reuse_only or enabled()):
+        payload = previous_visual(doc, data, job["student_subject"], lang, key)
+    if payload is None:
+        if reuse_only:
+            raise ValueError("No matching verified extraction")
+        if job.get("extraction_progress") and not selected:
+            progress = key.decrypt(bytes(job["extraction_progress"]))
+            if not progress.startswith(b"progress:" + doc.bytes):
+                raise ValueError("Progress mismatch")
+            args = ("--resume=" + str(len(data)), *args)
+            data += progress[25:]
+        result = invoke("extract", data, suffix, args)
+        result.check_returncode()
+        payload = json.loads(result.stdout)
+    if payload.get("visual_error"):
+        # Never pay for automatic whole-document retries after an AI failure.
+        with connect() as db:
+            db.execute(
+                """UPDATE documents SET status=CASE WHEN reprocess_pages IS NULL THEN 'failed' ELSE status END,
+                        due_at=NULL,lease=NULL,reprocess_failed=reprocess_pages IS NOT NULL,reprocess_pages=NULL,
+                        processing_issue=%s,extraction_progress=%s WHERE id=%s AND lease=%s""",
+                (
+                    payload.get("issue"),
+                    key.encrypt(b"progress:" + doc.bytes + json.dumps(payload.get("progress", {})).encode()),
+                    *match,
+                ),
+            )
+        return
     pages = payload["pages"]
     with connect() as db:
         if not db.execute("SELECT id FROM documents WHERE id=%s AND lease=%s FOR UPDATE", match).fetchone():
@@ -97,9 +169,13 @@ def process(job):
             if selected
             else len(payload["questions"])
         )
-        status = "needs_ocr" if not all(p["text"] for p in pages) else "ready"
+        status = (
+            "needs_ocr"
+            if not payload.get("visual_required") and not all(p["text"] for p in pages)
+            else "ready"
+        )
         db.execute(
-            """UPDATE documents SET status=%s,due_at=NULL,lease=NULL,
+            """UPDATE documents SET status=%s,due_at=NULL,lease=NULL,processing_issue=NULL,extraction_progress=NULL,
                       last_ordinal=%s,reprocess_pages=NULL,reprocess_failed=false
                       WHERE id=%s AND lease=%s""",
             (status, last, *match),
@@ -117,7 +193,7 @@ def process(job):
                 (Path(__file__).resolve().parents[1] / "package-lock.json").read_bytes()
             ).hexdigest(),
             "pypdf": version("pypdf"),
-            "prompt": None,
+            "prompt": "OpenAI source regions" if payload.get("visual_required") else None,
             "thumbnail": [2400, 3000],
         }
         db.execute(

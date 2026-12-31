@@ -218,6 +218,8 @@ export default function Exam({
     try {
       await fn();
     } catch (e) {
+      if (!s && document.fullscreenElement)
+        await document.exitFullscreen().catch(() => undefined);
       fail(String(e));
     } finally {
       wait(false);

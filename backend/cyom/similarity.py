@@ -3,13 +3,31 @@
 import math
 import os
 import re
+import unicodedata
 from hashlib import sha256
 
 import httpx
 
+from . import budget
+
 
 def signature(q):
     words = " ".join([q["text"], *(s["text"] for s in q["subparts"])]).casefold()
+    words = unicodedata.normalize("NFC", words).replace("\u200b", "").replace("−", "-")
+    words = re.sub(r"\s+([.,;:?!])", r"\1", words)
+    words = re.sub(r"\s*([=+*/-])\s*", r"\1", words)
+    if (
+        q.get("facsimile")
+        and len(words) > 45
+        and not re.search(
+            r"\b(?:figure|diagram|table|graph|circuit|illustration|below|above|map|image|shown|following data)\b|[=+×÷<>]",
+            words,
+        )
+    ):
+        # A full question crop varies with print position. Compare its complete
+        # wording, retaining quantities and labels, unless a visual is needed.
+        return "print:" + re.sub(r"\s+", "", words)
+    choices = sorted(" ".join(o["text"].casefold().split()) for o in q.get("options", []))
     words = re.sub(
         r"^(?:what is|define|explain|describe|give the definition of|what do you mean by)(?: the process of)?\s+",
         "",
@@ -23,6 +41,8 @@ def signature(q):
         "",
         words,
     )
+    if choices:
+        words += "|" + "|".join(choices)
     if q.get("figure"):
         words += sha256(q["figure"].encode()).hexdigest()
     return words
@@ -31,6 +51,7 @@ def signature(q):
 def safe_for_similarity(q):
     return not (
         q.get("figure")
+        or q.get("options")
         or q["subparts"]
         or any(token in q["text"] for token in ("नहीं", "असत्य", "गलत", "ਨਹੀਂ", "ਗਲਤ", "نہیں", "غلط", "नास्ति"))
         or re.search(r"[\d=<>+−*/]|\b(not|except|false|least|incorrect|never)\b", q["text"], re.I)
@@ -49,7 +70,7 @@ def vectors(texts):
     try:
         for start in range(0, len(texts), 64):
             batch = texts[start : start + 64]
-            response = httpx.post(
+            response = budget.post(
                 url,
                 headers={"Authorization": "Bearer " + key},
                 json={"model": model, "input": batch},
@@ -92,6 +113,11 @@ def consolidate(pool, groups):
                 q["figure"] = first["figure"]
             if first.get("facsimile"):
                 q.update(facsimile=first["facsimile"], source_slot=first["source_slot"])
+                if first.get("paired"):
+                    q["paired"] = True
+                if first.get("visual"):
+                    q["visual"] = True
+                    q["minutes"] = first.get("minutes", 0)
             q.update(marks=first["marks"] or (1 if q["options"] else 2), frequency=0)
             entries[key] = q
         seen.setdefault(key, set()).update(x["document_id"] for x in copies)

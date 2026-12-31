@@ -88,6 +88,27 @@ def cbse_maths(pool):
 def assemble(pool, c):
     from .catalog import approved
 
+    if pool and all(q.get("visual") for q in pool):
+        slots = defaultdict(list)
+        for q in pool:
+            slots[q["source_slot"]].append(q)
+        chosen = [
+            rng.choices(group, weights=[q["frequency"] for q in group])[0]
+            for _, group in sorted(slots.items())
+        ]
+        minutes = max(q.get("minutes", 0) for q in chosen)
+        return order_paper(chosen), minutes or min(180, math.ceil(sum(q["marks"] for q in chosen) * 2.25))
+    if pool and all(q.get("paired") for q in pool):
+        slots = defaultdict(list)
+        for q in pool:
+            slots[q["source_slot"]].append(q)
+        if set(slots) == set(range(1, 15)):
+            choices = [
+                rng.choices(group, weights=[q["frequency"] for q in group])[0]
+                for _, group in sorted(slots.items())
+            ]
+            return order_paper(choices), 120
+
     matches = [
         r
         for r in approved().values()
@@ -98,7 +119,7 @@ def assemble(pool, c):
         if c.get("board") == "CBSE" and c.get("grade") == 10 and c["subject"] == subject:
             slots = defaultdict(list)
             for q in pool:
-                if q.get("facsimile") == subject:
+                if q.get("facsimile") == subject and not q.get("paired") and not q.get("visual"):
                     slots[q["source_slot"]].append(q)
             if sum(map(len, slots.values())) == len(pool) and set(slots) == set(range(1, count + 1)):
                 return order_paper([rng.choice(slots[n]) for n in sorted(slots)]), 180
@@ -151,13 +172,27 @@ def generate(db, c, *, frequent=False):
                 raise HTTPException(503, "Source unavailable.")
             payload = json.loads(raw[16:])
         rows = payload.get("board_rows")
+        if not rows and payload.get("visual_required"):
+            raise HTTPException(422, "Question images could not be verified. No mock was created.")
         if rows and rows[0]["facsimile"] != c["subject"]:
             raise HTTPException(422, "Paper does not match the selected subject.")
+        if (
+            not rows
+            and any(p.get("confidence") is not None for p in pages)
+            and any(clean.fragment({"text": p["text"]}) for p in pages if p["text"].strip())
+        ):
+            raise HTTPException(
+                422,
+                "We could not verify the scanned questions. No mock was created. Your upload is still available.",
+            )
         rows = rows or clean.extract(pages, c["subject"])
         if not rows:
             raise HTTPException(422, "Cannot extract questions from one paper. Replace this batch.")
         figures = payload.get("figures", {})
         for q in rows:
+            if clean.fragment(q):
+                excluded += 1
+                continue
             if not q.get("figure") and required(q["text"]):
                 if q["text"] not in figures:
                     excluded += 1
@@ -167,6 +202,8 @@ def generate(db, c, *, frequent=False):
     if files and not groups:
         raise HTTPException(422, "No numbered questions found. Try a clearer paper.")
     previous = read(c["pool"])
+    if clean.damaged(previous):
+        raise HTTPException(422, clean.REUPLOAD)
     pool = merge(previous, groups)
     duplicates = len(groups) + len(previous) - len(pool)
     if not pool:

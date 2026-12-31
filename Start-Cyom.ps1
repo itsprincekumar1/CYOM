@@ -39,7 +39,7 @@ if ($EnableAI -and $Provider) { throw 'Use either -Provider or -EnableAI' }
 if ($Build -or $EnableAI -or $LocalMail -or $Provider) { $Restart = $true }
 if ($EnableAI) { $Provider='openai' }
 if (!$Provider) {
-    $Provider = if (Test-Path "$dir\local-ai.enabled") { 'ollama' } else { 'off' }
+    $Provider = if (Test-Path "$dir\openai.enabled") { 'openai' } elseif (Test-Path "$dir\local-ai.enabled") { 'ollama' } else { 'off' }
 }
 $saved = @{}
 foreach ($name in 'CYOM_AI_PROVIDER','OLLAMA_MODELS','OLLAMA_NO_CLOUD','OLLAMA_HOST') {

@@ -20,6 +20,8 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 6. Dashboard and student navigation
 - [x] 6. Show attempt count, pending evaluations, mean graded percentage and a daily subject suggestion
 - [x] 7. Private named subject collections and multi-file uploads
+- [x] 7. Reuse verified PDF extractions for matching uploads in the same account, subject and language
+- [x] 7. Show per-file processing errors and retry failed uploads without discarding ready files
 - [x] 8. Background text extraction for numbered papers with existing OCR worker
 - [x] 8. Filter common English headers, answer keys, instructions and standalone OR separators
 - [x] 8. Reject conflicting subject headings and recognized mismatched terms
@@ -29,16 +31,25 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 8. Source-line fallback with subject and index validation (synthetic responses)
 - [x] 8. Recognize subject headings and question numbering in four additional languages and capture bounded vector illustrations
 - [x] 8. Filter numbered instructions and inline solutions and split punctuation-delimited alternatives in synthetic papers
+- [x] 8. Index student PDFs with OpenAI vision first when enabled and block raw OCR fallback after failed verification
+- [x] 8. Read instructions and validate question counts, section totals and marks without subject-specific scoring tables in the OpenAI path
+- [x] 8. Recheck missing pages, number gaps, disputed boundaries and unbalanced sections while retaining encrypted progress for retries
+- [x] 8. Keep question images, subparts and continuations together and attach separate reference maps to the relevant questions
+- [x] 8. Detect corrupted text and incomplete prompts in saved mocks and warn students before starting
+- [x] 8. Recover English questions from paired bilingual Maths and Science papers in the local extraction path
 - [ ] 8. Comprehensive subject verification, OCR fallback, exact grouped questions and diagrams
 - [x] 9. Normalize numerical variants and count recurring questions
 - [x] 9. Count distinct source papers, match common paraphrases and group injected similarity vectors
 - [x] 9. Match multilingual definition and numeric variants locally while preserving question wording
 - [x] 9. Continue deterministic matching when the optional embeddings provider fails
 - [x] 9. Generate a frequently asked mock from prompts found in at least two saved sources
+- [x] 9. Compare normalized printed prompts and retain distinct image-backed questions when the source images differ
+- [ ] 9. Validate duplicate detection across visually different scans of the same question
 - [ ] 9. Validate live semantic matching on permitted multilingual material
 - [x] 10. Automatic section-aware generation and temporary source cleanup
 - [x] 10. Match approved template slots and shorten incomplete papers by marks in synthetic tests
 - [x] 10. Exercise the CBSE Class 10 Mathematics 2026–27 section counts and mark distribution with a complete synthetic pool
+- [x] 10. Assemble a shuffled mock from both Social Science papers with 38 questions, four 20-mark sections and 180 minutes
 - [ ] 10. Strict board templates and adjusted timing validated against approved papers
 - [x] 10. Check the 2026–27 CBSE Class X Mathematics Standard and Science PDFs for full slot coverage, 80 marks and 180 minutes
 - [x] 11. Load approved catalog metadata and keep prompts hidden before start
@@ -51,7 +62,8 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 12. Temporary notes and subject-dependent arithmetic calculator
 - [x] 12. Record in-exam reports by attempt and display captured diagrams with zoom
 - [x] 12. Queue reported library questions after the sitting and return private review status with a simulated provider
-- [ ] 12. Verify complex diagrams and report verdicts with real papers and a live provider
+- [x] 12. Inspect extracted circuit diagrams, ray diagrams, maps and case-study subparts on real papers
+- [ ] 12. Verify in-exam report verdicts with real papers and a live provider
 - [x] 13. Server expiry, first reported tab switch and third reported fullscreen exit
 - [x] 13. Deduplicate repeated discipline events by attempt and event ID
 - [x] 13. Keep the timer running, restore review state and replay a fullscreen exit after reconnecting in Chrome
@@ -67,7 +79,8 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 15. Check a sparse Class X Science submission against the official scheme after shuffling, upload and local two-pass grading
 - [x] 15. Route source-line selection, question reports and grading through a shared provider and test local isolation from paid endpoints
 - [x] 15. Validate local Gemma 3 extraction, question review and two-pass scoring with generated papers (Chrome, two source PDFs, three questions, typeset answer PDF, 6/6)
-- [ ] 15. Repeat accuracy checks on the paid provider after local acceptance and billing approval
+- [x] 15. Repeat sparse scoring checks with OpenAI on Class X Maths (2/40), Science (1/80) and both Social Science papers (1/80 each) using one correct typeset answer per paper
+- [x] 15. Check a complete synthetic answer sheet with OpenAI (6/6) and resume a blocked grading job after restoring provider access
 - [x] 15. Test separate grading prompts and partial credit with synthetic responses and expire stale sheets
 - [x] 15. Preserve encrypted sheets across repeated provider errors, pause requests temporarily, show retry and deletion times, and recover automatically in a simulated outage
 - [ ] 15. Validate live handwriting and diagram grading against marked work and check sheet removal end to end
@@ -84,4 +97,6 @@ Follow [the student specification](STUDENT.md). The [previous checklist](LEGACY_
 - [x] 20. Start the existing Windows installation with one command and check database migration, API, frontend proxy and worker process
 - [x] 20. Two synthetic PDFs through the mobile exam and submission window
 - [x] 20. Run GitHub CI for container builds, Compose configuration, database integration, document rendering and browser checks
+- [x] 20. Track estimated OpenAI usage across local processes and reserve the request cost before sending
+- [x] 20. Exercise both Social Science papers (32/7/1 and 32/8/3) in Chrome with disposable accounts through upload, exam, resume, answer submission, grading and history
 - [ ] 20. Verify end-to-end provider integration and deployment readiness in staging
